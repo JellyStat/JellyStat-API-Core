@@ -1,4 +1,5 @@
 ﻿using EFCore.BulkExtensions;
+using Jellystat_API_Core.Attributes;
 using Jellystat_API_Core.Classes.API.@interface;
 using Jellystat_API_Core.Data;
 using Jellystat_API_Core.Data.Schema;
@@ -7,6 +8,7 @@ using Jellystat_API_Core.Extensions;
 using Jellystat_API_Core.Models.API.Base;
 using Jellystat_API_Core.Services.TaskLogging;
 using Jellystat_API_Core.Services.Webhooks;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -76,6 +78,11 @@ namespace Jellystat_API_Core.Classes.Tasks
                         await loggingService.ErrorAsync(log);
                         Debug.WriteLine($"Error running Full Sync: {ex.Message}");
                     }
+                    finally
+                    {
+                        // Also after a failure: the steps before it may already have committed
+                        await scope.ServiceProvider.GetRequiredService<IOutputCacheStore>().EvictByTagAsync(UserScopedCachePolicy.Tag, CancellationToken.None);
+                    }
                 }
             }
             finally
@@ -127,6 +134,11 @@ namespace Jellystat_API_Core.Classes.Tasks
                         await loggingService.AddMessageAsync(log, $"Error running Partial Sync: {ex.Message}");
                         await loggingService.ErrorAsync(log);
                         Debug.WriteLine($"Error running Partial Sync: {ex.Message}");
+                    }
+                    finally
+                    {
+                        // Also after a failure: the steps before it may already have committed
+                        await scope.ServiceProvider.GetRequiredService<IOutputCacheStore>().EvictByTagAsync(UserScopedCachePolicy.Tag, CancellationToken.None);
                     }
                 }
             }

@@ -1,4 +1,5 @@
 ﻿using EFCore.BulkExtensions;
+using Jellystat_API_Core.Attributes;
 using Jellystat_API_Core.Classes.API.@interface;
 using Jellystat_API_Core.Data;
 using Jellystat_API_Core.Data.Schema;
@@ -8,6 +9,7 @@ using Jellystat_API_Core.Models.API.Base;
 using Jellystat_API_Core.Models.Jellystat;
 using Jellystat_API_Core.Models.WebSocket;
 using Jellystat_API_Core.Services.Webhooks;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 using System.Diagnostics;
 
@@ -333,6 +335,10 @@ namespace Jellystat_API_Core.Classes.Tasks
 
                 }
 
+                if (ExistingRecordsToUpdate.IsNotEmpty() || playbackToInsert.IsNotEmpty())
+                {
+                    await scope.ServiceProvider.GetRequiredService<IOutputCacheStore>().EvictByTagAsync(UserScopedCachePolicy.Tag, CancellationToken.None);
+                }
 
                 watchdogData = watchdogData.Where(wd => !activityData.Any(d => d.UserId == wd.UserId && d.DeviceId == wd.DeviceId && d.ItemId == wd.ItemId)).ToList();
 

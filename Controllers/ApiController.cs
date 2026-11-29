@@ -15,6 +15,7 @@ using Jellystat_API_Core.Services.API;
 using Jellystat_API_Core.Services.Updates;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 using System.Diagnostics;
 using System.Reflection;
@@ -142,6 +143,7 @@ namespace Jellystat_API_Core.Controllers
         //}
 
         [HttpGet("RecentlyAdded", Name = "RecentlyAdded")]
+        [OutputCache(PolicyName = UserScopedCachePolicy.Name)]
 
         [DefaultGridifyOrder(nameof(Items.DateCreated), true)]
         public async Task<ActionResult<Paging<RecentlyAdded>>> GetRecentlyAddedAsync([FromQuery] GridifyQuery query, string? ServerId, bool grouped = false)
@@ -425,6 +427,7 @@ namespace Jellystat_API_Core.Controllers
 
         [PermissionAuthorize(PermissionTypes.Administrator)]
         [HttpPost("TrackedLibraries", Name = "TrackedLibraries")]
+        [EvictOutputCache]
         public async Task<ActionResult<List<TrackedLibraries>>> SetTrackedLibraries([FromBody] List<TrackedLibraries> TrackedLibraries)
         {
 
@@ -526,6 +529,7 @@ namespace Jellystat_API_Core.Controllers
         }
 
         [HttpGet("Libraries", Name = "Libraries")]
+        [OutputCache(PolicyName = UserScopedCachePolicy.Name)]
         [DefaultGridifyOrder(nameof(LibrariesWithStats.Name))]
         public ActionResult<Paging<LibrariesWithStats>> GetLibraries([FromQuery] GridifyQuery query, string? ServerId)
         {
@@ -607,6 +611,7 @@ namespace Jellystat_API_Core.Controllers
         }
 
         [HttpGet("LibraryItems", Name = "LibraryItems")]
+        [OutputCache(PolicyName = UserScopedCachePolicy.Name)]
 
         [DefaultGridifyOrder(nameof(Items.Name))]
         public ActionResult<Paging<ItemsWithStats>> GetLibraryItems([FromQuery] GridifyQuery query, string? ServerId)
@@ -826,6 +831,7 @@ namespace Jellystat_API_Core.Controllers
         }
 
         [HttpDelete("Archived", Name = "Archived")]
+        [EvictOutputCache]
         [PermissionAuthorize(PermissionTypes.Administrator)]
         public async Task<ActionResult> DeleteArchived(string Id, string ServerId)
         {
