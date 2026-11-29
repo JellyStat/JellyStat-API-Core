@@ -120,6 +120,7 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 // Register repositories
 
 builder.Services.AddMemoryCache();
+builder.Services.AddOutputCache(options => options.AddPolicy(UserScopedCachePolicy.Name, new UserScopedCachePolicy()));
 builder.Services.AddSingleton<ITaskLogging, TaskLogging>();
 builder.Services.AddSingleton<ITaskSchedulerService, TaskSchedulerService>();
 builder.Services.AddHostedService<TaskSchedulerHostedService>();
@@ -372,6 +373,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.UseRateLimiter();
+
+// After authorization, so cached responses are only served to callers allowed to request them
+app.UseOutputCache();
 
 
 // Server wwwroot

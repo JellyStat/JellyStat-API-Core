@@ -9,6 +9,7 @@ using Jellystat_API_Core.Helpers;
 using Jellystat_API_Core.Models.Jellystat;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 
 namespace Jellystat_API_Core.Controllers
@@ -210,6 +211,7 @@ namespace Jellystat_API_Core.Controllers
         /// When LibraryIds is omitted all (non excluded) libraries are included.
         /// </summary>
         [HttpGet("Timeline", Name = "Timeline")]
+        [OutputCache(PolicyName = UserScopedCachePolicy.Name)]
         public async Task<ActionResult<List<TimelineEntry>>> GetTimelineAsync(string? UserId, string? ServerId, [FromQuery] string[]? LibraryIds)
         {
             bool isAdmin = HttpContext.User.IsAdministrator();
@@ -295,6 +297,7 @@ namespace Jellystat_API_Core.Controllers
         }
 
         [HttpDelete("Activity", Name = "Activity")]
+        [EvictOutputCache]
         [PermissionAuthorize(PermissionTypes.Administrator)]
         public async Task<ActionResult> DeleteActivityAsync(string ServerId, [FromBody] List<string> ids)
         {
@@ -339,6 +342,7 @@ namespace Jellystat_API_Core.Controllers
         }
 
         [HttpPost("MigrateActivity", Name = "MigrateActivity")]
+        [EvictOutputCache]
         [PermissionAuthorize(PermissionTypes.Administrator)]
         public async Task<ActionResult> MigrateActivity([FromBody] MigrateActivity[] activities)
         {

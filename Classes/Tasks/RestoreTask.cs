@@ -1,10 +1,12 @@
-﻿using Jellystat_API_Core.Data;
+﻿using Jellystat_API_Core.Attributes;
+using Jellystat_API_Core.Data;
 using Jellystat_API_Core.Data.Schema;
 using Jellystat_API_Core.Enums;
 using Jellystat_API_Core.Extensions;
 using Jellystat_API_Core.Models.API.Base;
 using Jellystat_API_Core.Models.Jellystat.V1;
 using Jellystat_API_Core.Services.TaskLogging;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
@@ -345,6 +347,7 @@ namespace Jellystat_API_Core.Classes.Tasks
                 finally
                 {
                     IsRunning = false;
+                    await scope.ServiceProvider.GetRequiredService<IOutputCacheStore>().EvictByTagAsync(UserScopedCachePolicy.Tag, CancellationToken.None);
                 }
             }
 

@@ -7,6 +7,7 @@ using Jellystat_API_Core.Models.Jellystat;
 using Jellystat_API_Core.Services.API;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 
 namespace Jellystat_API_Core.Controllers
@@ -14,6 +15,7 @@ namespace Jellystat_API_Core.Controllers
     [Authorize]
     [ApiController]
     [Route("[controller]")]
+    [OutputCache(PolicyName = UserScopedCachePolicy.Name)]
     public class StatsController : Controller
     {
         private readonly IAPIInstanceManager _apiInstanceManager;

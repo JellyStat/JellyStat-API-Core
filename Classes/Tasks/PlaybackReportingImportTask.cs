@@ -1,10 +1,12 @@
 using EFCore.BulkExtensions;
+using Jellystat_API_Core.Attributes;
 using Jellystat_API_Core.Classes.API.@interface;
 using Jellystat_API_Core.Data;
 using Jellystat_API_Core.Data.Schema;
 using Jellystat_API_Core.Enums;
 using Jellystat_API_Core.Models.API.Base;
 using Jellystat_API_Core.Services.TaskLogging;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 using System.Diagnostics;
 using System.Globalization;
@@ -92,6 +94,7 @@ namespace Jellystat_API_Core.Classes.Tasks
                 finally
                 {
                     context.ChangeTracker.Clear();
+                    await scope.ServiceProvider.GetRequiredService<IOutputCacheStore>().EvictByTagAsync(UserScopedCachePolicy.Tag, CancellationToken.None);
                 }
             }
             finally
