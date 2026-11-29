@@ -8,5 +8,6 @@
         public virtual bool HasPassword { get; set; }
         public virtual bool IsAdministrator { get; set; }
         public virtual string? ImageTag { get; set; }
+        public BaseUserPolicy? Policy { get; set; }
     }
 }

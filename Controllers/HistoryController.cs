@@ -32,7 +32,7 @@ namespace Jellystat_API_Core.Controllers
         public Paging<ActivityModel> GetActivityAsync([FromQuery] GridifyQuery query, string? ServerId, bool GroupResults = true)
         {
             // Non-admins (remote Jellyfin logins) only see their own plays
-            var visibleActivity = context.Activity.VisibleTo(HttpContext.User);
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
 
             if (!HttpContext.User.IsAdministrator() || ServerId == null)
             {
@@ -240,7 +240,7 @@ namespace Jellystat_API_Core.Controllers
                 }
             }
 
-            var libraries = await context.Libraries
+            var libraries = await context.Libraries.VisibleTo(HttpContext.User, context)
                 .Where(l => l.ServerId == ServerId && !context.ExcludedLibraries
                     .Any(el => el.ServerId == ServerId && el.LibraryId == l.Id))
                 .Select(l => new { l.Id, l.Type })

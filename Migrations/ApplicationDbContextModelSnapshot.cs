@@ -744,6 +744,24 @@ namespace Jellystat_API_Core.Migrations
                     b.ToTable("Servers");
                 });
 
+            modelBuilder.Entity("Jellystat_API_Core.Data.Schema.UserLibraries", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ServerId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("LibraryId")
+                        .HasColumnType("text");
+
+                    b.HasKey("UserId", "ServerId", "LibraryId");
+
+                    b.HasIndex("ServerId", "LibraryId");
+
+                    b.ToTable("UserLibraries");
+                });
+
             modelBuilder.Entity("Jellystat_API_Core.Data.Schema.UserPermissions", b =>
                 {
                     b.Property<int>("PermissionId")
@@ -1073,6 +1091,25 @@ namespace Jellystat_API_Core.Migrations
                     b.Navigation("Report");
 
                     b.Navigation("Server");
+                });
+
+            modelBuilder.Entity("Jellystat_API_Core.Data.Schema.UserLibraries", b =>
+                {
+                    b.HasOne("Jellystat_API_Core.Data.Schema.Users", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Jellystat_API_Core.Data.Schema.Libraries", "Library")
+                        .WithMany()
+                        .HasForeignKey("ServerId", "LibraryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Library");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Jellystat_API_Core.Data.Schema.UserPermissions", b =>

@@ -27,6 +27,7 @@ namespace Jellystat_API_Core.Data
         public DbSet<Libraries> Libraries { get; set; }
         public DbSet<ExcludedLibraries> ExcludedLibraries { get; set; }
         public DbSet<ExcludedUsers> ExcludedUsers { get; set; }
+        public DbSet<UserLibraries> UserLibraries { get; set; }
         public DbSet<Items> Items { get; set; }
         public DbSet<ItemsStaging> ItemsStaging { get; set; }
 
@@ -135,6 +136,22 @@ namespace Jellystat_API_Core.Data
                 entity.HasOne(e => e.User)
                         .WithMany()
                         .HasForeignKey(e => e.UserId)
+                        .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<UserLibraries>(entity =>
+            {
+                entity.HasKey(e => new { e.UserId, e.ServerId, e.LibraryId });
+
+                entity.HasOne(e => e.User)
+                        .WithMany()
+                        .HasForeignKey(e => e.UserId)
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Library)
+                        .WithMany()
+                        .HasForeignKey(e => new { e.ServerId, e.LibraryId })
+                        .HasPrincipalKey(e => new { e.ServerId, e.Id })
                         .OnDelete(DeleteBehavior.Cascade);
             });
 

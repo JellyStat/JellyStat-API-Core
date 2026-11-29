@@ -50,8 +50,9 @@ namespace Jellystat_API_Core.Classes.Tasks
                         cancellationToken.ThrowIfCancellationRequested();
                         DateTime started = DateTime.UtcNow;
                         await loggingService.AddMessageAsync(log, $"Starting full sync for server {api.config.Name}");
-                        await SyncUsers(context, log, loggingService, cancellationToken);
+                        IList<BaseUser> users = await SyncUsers(context, log, loggingService, cancellationToken);
                         List<Libraries> libraries = await SyncLibraries(context, log, loggingService, cancellationToken);
+                        await SyncUserLibraries(context, users, log, loggingService, cancellationToken);
                         List<ExcludedLibraries> excludedLibraries = await context.ExcludedLibraries.Where(l => l.ServerId == api.config.Id).ToListAsync(cancellationToken);
                         List<Libraries> syncedLibraries = libraries.Where(l => !excludedLibraries.Any(el => el.LibraryId == l.Id)).ToList();
                         await SyncLibraryItems(context, syncedLibraries, log, loggingService, cancellationToken);
@@ -113,8 +114,9 @@ namespace Jellystat_API_Core.Classes.Tasks
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         await loggingService.AddMessageAsync(log, $"Starting partial sync for server {api.config.Name}");
-                        await SyncUsers(context, log, loggingService, cancellationToken);
+                        IList<BaseUser> users = await SyncUsers(context, log, loggingService, cancellationToken);
                         List<Libraries> libraries = await SyncLibraries(context, log, loggingService, cancellationToken);
+                        await SyncUserLibraries(context, users, log, loggingService, cancellationToken);
                         await SyncLibraryItems(context, libraries, log, loggingService, cancellationToken, 1);
                         await UpdateFromStaging(context, log, loggingService, false, cancellationToken);
                         await MigrateArchivedActivity(context, log, loggingService);
@@ -148,7 +150,7 @@ namespace Jellystat_API_Core.Classes.Tasks
             }
         }
 
-        private async Task SyncUsers(ApplicationDbContext context, Logs log, ITaskLogging loggingService, CancellationToken cancellationToken)
+        private async Task<IList<BaseUser>> SyncUsers(ApplicationDbContext context, Logs log, ITaskLogging loggingService, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -197,6 +199,8 @@ namespace Jellystat_API_Core.Classes.Tasks
             await context.SaveChangesAsync(cancellationToken);
 
             await loggingService.AddMessageAsync(log, $"Synced users for server {api.config.Name}");
+
+            return users;
         }
 
         private async Task<List<Libraries>> SyncLibraries(ApplicationDbContext context, Logs log, ITaskLogging loggingService, CancellationToken cancellationToken)
@@ -284,6 +288,40 @@ namespace Jellystat_API_Core.Classes.Tasks
                 archived = l.archived
             }).ToList();
 
+        }
+
+        /// <summary>
+        /// Stores which synced libraries each user may view, as set in Jellyfin/Emby. A user without a policy gets no libraries.
+        /// </summary>
+        private async Task SyncUserLibraries(ApplicationDbContext context, IList<BaseUser> users, Logs log, ITaskLogging loggingService, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            List<string> libraryIds = await context.Libraries.Where(l => l.ServerId == api.config.Id).Select(l => l.Id).ToListAsync(cancellationToken);
+            List<UserLibraries> existing = await context.UserLibraries.AsNoTracking().Where(ul => ul.ServerId == api.config.Id).ToListAsync(cancellationToken);
+
+            HashSet<(string UserId, string LibraryId)> existingKeys = existing.Select(ul => (ul.UserId, ul.LibraryId)).ToHashSet();
+            HashSet<(string UserId, string LibraryId)> allowed = users
+                .Where(u => u.Policy != null)
+                .SelectMany(u => libraryIds.Where(u.Policy!.CanView).Select(id => (u.Id, id)))
+                .ToHashSet();
+
+            List<UserLibraries> toRemove = existing.Where(ul => !allowed.Contains((ul.UserId, ul.LibraryId))).ToList();
+            List<UserLibraries> toAdd = allowed.Where(a => !existingKeys.Contains(a))
+                .Select(a => new UserLibraries { UserId = a.UserId, ServerId = api.config.Id, LibraryId = a.LibraryId })
+                .ToList();
+
+            if (toRemove.Any())
+            {
+                await context.BulkDeleteAsync(toRemove, cancellationToken: cancellationToken);
+            }
+
+            if (toAdd.Any())
+            {
+                await context.BulkInsertAsync(toAdd, cancellationToken: cancellationToken);
+            }
+
+            await loggingService.AddMessageAsync(log, $"Synced user library access for server {api.config.Name}");
         }
 
         private async Task SyncLibraryItems(ApplicationDbContext context, List<Libraries> libraries, Logs log, ITaskLogging loggingService, CancellationToken cancellationToken, int limit = 0)

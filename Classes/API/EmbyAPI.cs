@@ -175,7 +175,28 @@ namespace Jellystat_API_Core.Classes.API
 
             var responseWrapper = await response.Content.ReadAsJsonAsync<IList<User>>();
             List<User> users = responseWrapper.ToListOrDefault();
+            await ConvertEnabledFoldersToIds(users);
             return users.Cast<BaseUser>().ToList();
+        }
+
+        /// <summary>
+        /// Emby lists EnabledFolders by library Guid, while everything else uses the library Id.
+        /// Folders that don't match a library are dropped.
+        /// </summary>
+        private async Task ConvertEnabledFoldersToIds(List<User> users)
+        {
+            Dictionary<string, string> idsByGuid = (await GetLibraries())
+                .Cast<Library>()
+                .Where(l => !string.IsNullOrEmpty(l.Guid))
+                .ToDictionary(l => l.Guid!, l => l.Id, StringComparer.OrdinalIgnoreCase);
+
+            foreach (User user in users.Where(u => u.Policy?.EnabledFolders != null))
+            {
+                user.Policy!.EnabledFolders = user.Policy.EnabledFolders!
+                    .Where(idsByGuid.ContainsKey)
+                    .Select(guid => idsByGuid[guid])
+                    .ToList();
+            }
         }
 
         public async Task<IList<BaseUser>> GetAdmins()

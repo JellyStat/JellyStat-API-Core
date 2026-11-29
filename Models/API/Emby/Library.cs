@@ -5,6 +5,7 @@ namespace Jellystat_API_Core.Models.API.Emby
 {
     public class Library : BaseLibrary
     {
+        public string? Guid { get; set; }
         public string? CollectionType { private get; set; }
 
         public override LibraryTypes Type => CollectionType?.ToLowerInvariant() switch

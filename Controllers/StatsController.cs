@@ -34,7 +34,7 @@ namespace Jellystat_API_Core.Controllers
         public Paging<ItemsWithStats> GetItemStats([FromQuery] GridifyQuery query, string? ServerId, int days = 30)
         {
             // Non-admins (remote Jellyfin logins) only see their own plays
-            var visibleActivity = context.Activity.VisibleTo(HttpContext.User);
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
 
             if (!HttpContext.User.IsAdministrator() || ServerId == null)
             {
@@ -43,7 +43,7 @@ namespace Jellystat_API_Core.Controllers
             DateTime cutoffDate = days == 0
                     ? DateTime.MinValue
                     : DateTime.UtcNow.AddDays(-days);
-            var _query = context.ItemsWithParentData
+            var _query = context.ItemsWithParentData.VisibleTo(HttpContext.User, context)
                          .Where(i => i.ServerId == ServerId)
                          .GroupJoin(context.ItemsPath,
                              item => item.Id,
@@ -110,7 +110,7 @@ namespace Jellystat_API_Core.Controllers
         public Paging<ItemsWithStats> GetMostPopularItems([FromQuery] GridifyQuery query, string? ServerId, int days = 30)
         {
             // Non-admins (remote Jellyfin logins) only see their own plays
-            var visibleActivity = context.Activity.VisibleTo(HttpContext.User);
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
 
             if (!HttpContext.User.IsAdministrator() || ServerId == null)
             {
@@ -119,7 +119,7 @@ namespace Jellystat_API_Core.Controllers
             DateTime cutoffDate = days == 0
                     ? DateTime.MinValue
                     : DateTime.UtcNow.AddDays(-days);
-            var _query = context.ItemsWithParentData
+            var _query = context.ItemsWithParentData.VisibleTo(HttpContext.User, context)
                         .Where(i => i.ServerId == ServerId)
                         .GroupJoin(context.ItemsPath,
                             item => item.Id,
@@ -189,7 +189,7 @@ namespace Jellystat_API_Core.Controllers
         public Paging<LibrariesWithStats> GetLibraryStats([FromQuery] GridifyQuery query, string? ServerId, int days = 30)
         {
             // Non-admins (remote Jellyfin logins) only see their own plays
-            var visibleActivity = context.Activity.VisibleTo(HttpContext.User);
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
 
             if (!HttpContext.User.IsAdministrator() || ServerId == null)
             {
@@ -199,7 +199,7 @@ namespace Jellystat_API_Core.Controllers
                 ? DateTime.MinValue
                 : DateTime.UtcNow.AddDays(-days);
 
-            var _query = context.Libraries
+            var _query = context.Libraries.VisibleTo(HttpContext.User, context)
                  .Where(i => i.ServerId == ServerId && !context.ExcludedLibraries.Select(el => el.LibraryId).Contains(i.Id))
                  .Select(library => new LibrariesWithStats
                  {
@@ -279,7 +279,7 @@ namespace Jellystat_API_Core.Controllers
         public Paging<ClientsWithStats> GetMostUsedClients([FromQuery] GridifyQuery query, string? ServerId, int days = 30)
         {
             // Non-admins (remote Jellyfin logins) only see their own plays
-            var visibleActivity = context.Activity.VisibleTo(HttpContext.User);
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
 
             if (!HttpContext.User.IsAdministrator() || ServerId == null)
             {
@@ -307,7 +307,7 @@ namespace Jellystat_API_Core.Controllers
         public Paging<UsersWithStats> GetUserStats([FromQuery] GridifyQuery query, string? ServerId, int days = 30)
         {
             // Non-admins (remote Jellyfin logins) only see their own plays
-            var visibleActivity = context.Activity.VisibleTo(HttpContext.User);
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
 
             if (!HttpContext.User.IsAdministrator() || ServerId == null)
             {
@@ -340,7 +340,7 @@ namespace Jellystat_API_Core.Controllers
         public Paging<TranscodesWithStats> GetTranscodeStats([FromQuery] GridifyQuery query, string? ServerId, int days = 30)
         {
             // Non-admins (remote Jellyfin logins) only see their own plays
-            var visibleActivity = context.Activity.VisibleTo(HttpContext.User);
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
 
             if (!HttpContext.User.IsAdministrator() || ServerId == null)
             {
@@ -367,7 +367,7 @@ namespace Jellystat_API_Core.Controllers
         public List<ChartStats> GetStatsByDay([FromQuery] GridifyQuery query, string? ServerId, StatMetric metric = StatMetric.Date)
         {
             // Non-admins (remote Jellyfin logins) only see their own plays
-            var visibleActivity = context.Activity.VisibleTo(HttpContext.User);
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
 
             if (!HttpContext.User.IsAdministrator() || ServerId == null)
             {
@@ -510,7 +510,7 @@ namespace Jellystat_API_Core.Controllers
                  ItemTypes.MusicAlbum
             };
 
-            return context.Items
+            return context.Items.VisibleTo(HttpContext.User, context)
                 .Where(item => !excludedTypes.Contains(item.Type) && item.ServerId == ServerId)
                 .ApplyFiltering(query)
                 .GroupBy(item => item.Codec)
@@ -540,7 +540,7 @@ namespace Jellystat_API_Core.Controllers
                  ItemTypes.MusicAlbum
             };
 
-            return context.Items
+            return context.Items.VisibleTo(HttpContext.User, context)
                 .Where(item => !excludedTypes.Contains(item.Type) && item.ServerId == ServerId)
                 .ApplyFiltering(query)
                 .GroupBy(item => item.Resolution)
@@ -560,7 +560,7 @@ namespace Jellystat_API_Core.Controllers
         public IQueryable<GenreStats> GetGenreStats([FromQuery] GridifyQuery query, string? ServerId)
         {
             // Non-admins (remote Jellyfin logins) only see their own plays
-            var visibleActivity = context.Activity.VisibleTo(HttpContext.User);
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
 
             if (!HttpContext.User.IsAdministrator() || ServerId == null)
             {

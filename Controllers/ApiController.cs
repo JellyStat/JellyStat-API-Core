@@ -160,7 +160,7 @@ namespace Jellystat_API_Core.Controllers
 
             if (!grouped)
             {
-                var paged = context.ItemsWithParentData
+                var paged = context.ItemsWithParentData.VisibleTo(HttpContext.User, context)
                            .Where(i => i.ServerId == ServerId)
                            .Gridify(query);
 
@@ -171,7 +171,7 @@ namespace Jellystat_API_Core.Controllers
                 return Ok(new Paging<RecentlyAdded>(paged.Count, pagedData));
             }
 
-            var baseQuery = context.Items
+            var baseQuery = context.Items.VisibleTo(HttpContext.User, context)
                 .AsNoTracking()
                 .Where(x => x.ServerId == ServerId
                     && x.Type != ItemTypes.Unknown
@@ -215,7 +215,7 @@ namespace Jellystat_API_Core.Controllers
                 .Distinct()
                 .ToList();
 
-            var displayItems = await context.ItemsWithParentData
+            var displayItems = await context.ItemsWithParentData.VisibleTo(HttpContext.User, context)
                 .AsNoTracking()
                 .Where(x => x.ServerId == ServerId && displayItemIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id);
@@ -534,14 +534,14 @@ namespace Jellystat_API_Core.Controllers
         public ActionResult<Paging<LibrariesWithStats>> GetLibraries([FromQuery] GridifyQuery query, string? ServerId)
         {
             // Non-admins (remote Jellyfin logins) only see their own plays
-            var visibleActivity = context.Activity.VisibleTo(HttpContext.User);
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
 
             if (!HttpContext.User.IsAdministrator() || ServerId == null)
             {
                 ServerId = HttpContext.User.GetServerId();
             }
 
-            var _query = context.Libraries
+            var _query = context.Libraries.VisibleTo(HttpContext.User, context)
                .Where(l => l.ServerId == ServerId && !context.ExcludedLibraries
                    .Any(el => el.ServerId == ServerId && el.LibraryId == l.Id))
                .Select(library => new LibrariesWithStats
@@ -617,13 +617,13 @@ namespace Jellystat_API_Core.Controllers
         public ActionResult<Paging<ItemsWithStats>> GetLibraryItems([FromQuery] GridifyQuery query, string? ServerId)
         {
             // Non-admins (remote Jellyfin logins) only see their own plays
-            var visibleActivity = context.Activity.VisibleTo(HttpContext.User);
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
 
             if (!HttpContext.User.IsAdministrator() || ServerId == null)
             {
                 ServerId = HttpContext.User.GetServerId();
             }
-            var _query = context.ItemsWithParentData
+            var _query = context.ItemsWithParentData.VisibleTo(HttpContext.User, context)
                 .Where(i => i.ServerId == ServerId)
                 .Select(item => new ItemsWithStats
                 {
@@ -715,7 +715,7 @@ namespace Jellystat_API_Core.Controllers
             }
 
             double similarityThreshold = 0.3;
-            var _query = context.ItemsWithParentData
+            var _query = context.ItemsWithParentData.VisibleTo(HttpContext.User, context)
                 .Where(i => i.ServerId == ServerId && EF.Functions.TrigramsSimilarity(i.Name, Name) > similarityThreshold && i.archived != true)
                 .OrderByDescending(i => EF.Functions.TrigramsSimilarity(i.Name, Name));
 
