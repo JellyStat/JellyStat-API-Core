@@ -35,7 +35,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libfontconfig1 fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 COPY entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
-USER $APP_UID
+# a+rwX so the folders are also usable when the container is started with a custom `user:`
+RUN chmod +x /app/entrypoint.sh \
+    && mkdir -p /app/wwwroot /app/backups \
+    && chown $APP_UID:$APP_UID /app/wwwroot /app/backups \
+    && chmod -R a+rwX /app/wwwroot /app/backups
 
+# Starts as root; entrypoint.sh drops to PUID:PGID (default: app)
 ENTRYPOINT ["/app/entrypoint.sh"]
