@@ -1,19 +1,27 @@
 #!/bin/sh
 set -e
 
-# Find out the current active user ID running this container
-CURRENT_UID=$(id -u)
+DATA_DIRS="/app/wwwroot /app/backups"
 
-echo "Container starting as UID: $CURRENT_UID"
+# Started as root (the image default): hand the writable folders to PUID:PGID, then run dotnet as that user.
+# Defaults to the .NET image's built-in app user.
+if [ "$(id -u)" = "0" ]; then
+    PUID="${PUID:-$APP_UID}"
+    PGID="${PGID:-$APP_UID}"
 
-# If running as root, we can chown the folder to whoever the user wants.
-# If running as a custom user, we ensure the group permission bit takes care of it.
-if [ "$CURRENT_UID" = "0" ]; then
-    chown -R $CURRENT_UID:$CURRENT_UID /app/wwwroot
+    mkdir -p $DATA_DIRS
+    chown -R "$PUID:$PGID" $DATA_DIRS /home/app \
+        || echo "WARNING: could not change ownership of $DATA_DIRS"
+
+    export HOME=/home/app
+    echo "Container starting as $PUID:$PGID"
+    exec setpriv --reuid="$PUID" --regid="$PGID" --clear-groups dotnet Jellystat-API-Core.dll "$@"
 fi
 
-# Fix permissions dynamically on boot
-chmod -R 775 /app/wwwroot
+# Started with a custom user (compose `user:` / docker run --user): ownership can't be changed from here
+echo "Container starting as $(id -u):$(id -g)"
+for dir in $DATA_DIRS; do
+    [ -w "$dir" ] || echo "WARNING: $dir is not writable by UID $(id -u)"
+done
 
-# Execute the original .NET application entry point
 exec dotnet Jellystat-API-Core.dll "$@"
