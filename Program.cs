@@ -180,6 +180,10 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AccessTokenOnly", policy =>
     policy.RequireAssertion(context =>
         context.User.HasClaim(c => c.Type == "type" && c.Value == "access")));
+    // Admins and API keys, including read-only ones, but not remote (Jellyfin/Emby) logins
+    options.AddPolicy("NoRemoteLogins", policy =>
+    policy.RequireAssertion(context =>
+        context.User.IsAccessToken() && context.User.GetScopedUserId() == null));
     options.AddPolicy("RefreshTokenOnly", policy =>
     policy.RequireAssertion(context =>
         context.User.HasClaim(c => c.Type == "type" && c.Value == "refresh")));

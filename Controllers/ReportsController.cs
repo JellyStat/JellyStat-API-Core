@@ -18,10 +18,10 @@ namespace Jellystat_API_Core.Controllers
 {
     /// <summary>
     /// Custom reports: designer metadata, saving, previews, rendering (JSON/SVG/HTML/PNG/PDF) and webhook delivery.
-    /// Anyone signed in can view and render reports, limited to the data they can already see; changing reports,
-    /// schedules and webhooks needs an administrator (an admin API key works, for automations).
+    /// Administrators and API keys can view and render reports, remote (Jellyfin/Emby) logins can't; changing reports,
+    /// schedules and webhooks needs an administrator (an admin API key works, for automations). The bundled fonts are public.
     /// </summary>
-    [Authorize]
+    [Authorize(Policy = "NoRemoteLogins")]
     [ApiController]
     [Route("[controller]")]
     public class ReportsController : ControllerBase
