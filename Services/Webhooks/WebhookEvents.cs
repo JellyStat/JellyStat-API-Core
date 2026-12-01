@@ -21,7 +21,13 @@ namespace Jellystat_API_Core.Services.Webhooks
         /// <summary>Discord webhook: an embed per event (a template replaces it).</summary>
         public const string Discord = "discord";
 
-        public static readonly string[] All = [Generic, Discord];
+        /// <summary>Gotify server: a title and message per event (a template replaces them). The secret is the application token.</summary>
+        public const string Gotify = "gotify";
+
+        /// <summary>ntfy topic URL: a title and message per event (a template replaces them). The secret is the access token.</summary>
+        public const string Ntfy = "ntfy";
+
+        public static readonly string[] All = [Generic, Discord, Gotify, Ntfy];
     }
 
     /// <summary>One occurrence of an event; Data is one of the Webhook*Data records below.</summary>

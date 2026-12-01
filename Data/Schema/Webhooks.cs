@@ -6,7 +6,7 @@ namespace Jellystat_API_Core.Data.Schema
         public required string Id { get; set; }
         public required string Name { get; set; }
         public required string Url { get; set; }
-        /// <summary>generic | discord</summary>
+        /// <summary>generic | discord | gotify | ntfy</summary>
         public string Type { get; set; } = "generic";
         /// <summary>Event keys this webhook receives, see WebhookEvents.</summary>
         public string[] Events { get; set; } = [];
@@ -16,7 +16,7 @@ namespace Jellystat_API_Core.Data.Schema
         public Server? Server { get; set; }
 
         public bool Enabled { get; set; } = true;
-        /// <summary>Signs generic deliveries with HMAC-SHA256 (X-Jellystat-Signature) when set.</summary>
+        /// <summary>Generic: signs deliveries with HMAC-SHA256 (X-Jellystat-Signature) when set. Gotify: the application token. ntfy: the access token.</summary>
         public string? Secret { get; set; }
         /// <summary>Extra request headers as a JSON object (jsonb), e.g. an Authorization header.</summary>
         public string Headers { get; set; } = "{}";

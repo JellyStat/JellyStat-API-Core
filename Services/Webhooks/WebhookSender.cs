@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Jellystat_API_Core.Services.Webhooks
@@ -45,6 +46,9 @@ namespace Jellystat_API_Core.Services.Webhooks
             _httpClientFactory = httpClientFactory;
             _apiInstanceManager = apiInstanceManager;
         }
+
+        // ntfy turns messages over 4096 bytes into attachments; a char is at most 3 bytes
+        private const int NtfyMaxLength = 1300;
 
         private record Poster(byte[] Content, string ContentType, string FileName);
 
@@ -118,7 +122,7 @@ namespace Jellystat_API_Core.Services.Webhooks
             long Elapsed() => (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             try
             {
-                if (!IsValidUrl(webhook.Url)) return new(false, null, "The webhook URL must be an absolute http(s) URL", Elapsed());
+                if (WebhookTargets.UrlError(webhook.Type, webhook.Url) is string urlError) return new(false, null, urlError, Elapsed());
 
                 bool templated = !string.IsNullOrWhiteSpace(webhook.PayloadTemplate);
                 Poster? poster = !templated && webhook.Type == WebhookTypes.Discord && evt.Data is WebhookPlaybackData playback
@@ -126,12 +130,18 @@ namespace Jellystat_API_Core.Services.Webhooks
                     : null;
                 string body = templated
                     ? ApplyTemplate(webhook.PayloadTemplate!, evt)
-                    : webhook.Type == WebhookTypes.Discord
-                        ? JsonSerializer.Serialize(DiscordMessage(evt, poster == null ? null : "attachment://" + poster.FileName), DiscordJsonOptions)
-                        : JsonSerializer.Serialize(Envelope(evt), JsonOptions);
+                    : webhook.Type switch
+                    {
+                        WebhookTypes.Discord => JsonSerializer.Serialize(DiscordMessage(evt, poster == null ? null : "attachment://" + poster.FileName), DiscordJsonOptions),
+                        // No priority, so the service's own default applies
+                        WebhookTypes.Gotify => JsonSerializer.Serialize(new { title = NotificationText(evt).Title, message = NotificationText(evt).Message }, JsonOptions),
+                        WebhookTypes.Ntfy => JsonSerializer.Serialize(new { title = Clip(NotificationText(evt).Title, 250), message = Clip(NotificationText(evt).Message, NtfyMaxLength) }, JsonOptions),
+                        _ => JsonSerializer.Serialize(Envelope(evt), JsonOptions)
+                    };
+                if (webhook.Type == WebhookTypes.Ntfy) body = NtfyBody(body, webhook.Url);
                 byte[] bytes = Encoding.UTF8.GetBytes(body);
 
-                using var request = new HttpRequestMessage(HttpMethod.Post, webhook.Url);
+                using var request = new HttpRequestMessage(HttpMethod.Post, WebhookTargets.MessageUrl(webhook.Type, webhook.Url));
                 var json = new ByteArrayContent(bytes);
                 json.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
                 if (poster != null)
@@ -151,7 +161,8 @@ namespace Jellystat_API_Core.Services.Webhooks
                 }
                 request.Headers.UserAgent.ParseAdd(Global.UserAgent);
                 request.Headers.Add(EventHeader, evt.Event);
-                if (!string.IsNullOrEmpty(webhook.Secret) && webhook.Type != WebhookTypes.Discord)
+                if (!string.IsNullOrEmpty(webhook.Secret) && webhook.Type != WebhookTypes.Discord
+                    && !WebhookTargets.AddToken(request, webhook.Type, webhook.Secret))
                 {
                     using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(webhook.Secret));
                     request.Headers.Add(SignatureHeader, "sha256=" + Convert.ToHexStringLower(hmac.ComputeHash(bytes)));
@@ -195,9 +206,7 @@ namespace Jellystat_API_Core.Services.Webhooks
             switch (evt.Data)
             {
                 case WebhookPlaybackData p:
-                    string title = p.Item.SeriesName != null
-                        ? $"{p.Item.SeriesName}{(p.Item.SeasonNumber != null && p.Item.EpisodeNumber != null ? $" S{p.Item.SeasonNumber:00}E{p.Item.EpisodeNumber:00}" : "")} - {p.Item.Name}"
-                        : p.Item.Name;
+                    string title = PlaybackTitle(p.Item);
                     bool ended = evt.Event == WebhookEvents.PlaybackEnded;
                     bool belowThreshold = evt.Event == WebhookEvents.PlaybackBelowThreshold;
                     var fields = new List<object>
@@ -234,6 +243,66 @@ namespace Jellystat_API_Core.Services.Webhooks
                 default:
                     return new { content = evt.Event };
             }
+        }
+
+        private static string PlaybackTitle(WebhookPlaybackItem item) => item.SeriesName != null
+            ? $"{item.SeriesName}{(item.SeasonNumber != null && item.EpisodeNumber != null ? $" S{item.SeasonNumber:00}E{item.EpisodeNumber:00}" : "")} - {item.Name}"
+            : item.Name;
+
+        private static string NtfyBody(string body, string url)
+        {
+            var message = JsonNode.Parse(body)!.AsObject();
+            message["topic"] ??= WebhookTargets.NtfyTopic(url);
+            return message.ToJsonString(JsonOptions);
+        }
+
+        /// <summary>Plain text title and message for push services.</summary>
+        private static (string Title, string Message) NotificationText(WebhookEvent evt)
+        {
+            string title;
+            var lines = new List<string>();
+            switch (evt.Data)
+            {
+                case WebhookPlaybackData p:
+                    string prefix = evt.Event switch
+                    {
+                        WebhookEvents.PlaybackEnded => "Stopped",
+                        WebhookEvents.PlaybackBelowThreshold => "Not recorded (below minimum watch time)",
+                        _ => "Playing"
+                    };
+                    title = $"{prefix}: {PlaybackTitle(p.Item)}";
+                    lines.Add($"User: {p.User.Name}");
+                    lines.Add($"Client: {p.Client} ({p.Device})");
+                    lines.Add($"Play method: {p.PlayMethod ?? "Unknown"}");
+                    if (p.WatchedSeconds is long watched) lines.Add($"Watched: {FormatDuration(watched)}");
+                    break;
+
+                case WebhookMediaAddedData m:
+                    title = $"{m.Count} new item{(m.Count == 1 ? "" : "s")} added";
+                    lines.AddRange(m.Items.Take(15).Select(i => $"- {i.Title}{(i.LibraryName == null ? "" : $" ({i.LibraryName})")}"));
+                    if (m.Count > lines.Count) lines.Add($"...and {m.Count - lines.Count} more");
+                    break;
+
+                case WebhookSyncCompletedData s:
+                    title = $"Full sync completed ({s.Libraries.Count} librar{(s.Libraries.Count == 1 ? "y" : "ies")})";
+                    lines.AddRange(s.Libraries.Take(20).Select(l => $"- {l.Name}"));
+                    if (s.Libraries.Count > lines.Count) lines.Add($"...and {s.Libraries.Count - lines.Count} more");
+                    lines.Add($"Added: {s.Added}, updated: {s.Updated}, archived: {s.Archived}");
+                    lines.Add($"Took: {FormatDuration(s.DurationSeconds)}");
+                    break;
+
+                case WebhookTestData t:
+                    title = "Jellystat webhook test";
+                    lines.Add(t.Message);
+                    break;
+
+                default:
+                    title = "Jellystat";
+                    lines.Add(evt.Event);
+                    break;
+            }
+            if (evt.ServerName != null) lines.Add($"Server: {evt.ServerName}");
+            return (title, string.Join("\n", lines));
         }
 
         /// <summary>Discord has no table markup, so this aligns columns in a code block, sized to stay on one line in an embed.</summary>

@@ -12,7 +12,7 @@ using System.Text.Json;
 namespace Jellystat_API_Core.Controllers
 {
     /// <summary>
-    /// Event webhooks: post playback and new-media events to Discord or any URL as they happen.
+    /// Event webhooks: post playback and new-media events to Discord, Gotify, ntfy or any URL as they happen.
     /// Scheduled report delivery lives under /Reports/Schedules. Administrators only.
     /// </summary>
     [Authorize]
@@ -83,8 +83,8 @@ namespace Jellystat_API_Core.Controllers
             string name = (model.Name ?? "").Trim();
             if (name.Length == 0 || name.Length > 200) return BadRequest("A webhook name of 1-200 characters is required");
             string url = (model.Url ?? "").Trim();
-            if (!WebhookSender.IsValidUrl(url)) return BadRequest("The webhook URL must be an absolute http(s) URL");
             if (!WebhookTypes.All.Contains(model.Type)) return BadRequest($"Type must be one of: {string.Join(", ", WebhookTypes.All)}");
+            if (WebhookTargets.UrlError(model.Type, url) is string urlError) return BadRequest(urlError);
             string[] events = (model.Events ?? []).Distinct().ToArray();
             if (events.Length == 0) return BadRequest("Pick at least one event");
             if (events.FirstOrDefault(e => !WebhookEvents.All.Contains(e)) is string unknown) return BadRequest($"Unknown event '{unknown}'");
@@ -113,6 +113,9 @@ namespace Jellystat_API_Core.Controllers
                 webhook = new Data.Schema.Webhooks { Id = Guid.NewGuid().ToString(), Name = name, Url = url, CreatedAt = DateTime.UtcNow };
                 context.Webhooks.Add(webhook);
             }
+
+            // What the secret means depends on the type: never send a signing secret or another service's token as this one's
+            if (webhook.Type != model.Type) webhook.Secret = null;
 
             webhook.Name = name;
             webhook.Url = url;

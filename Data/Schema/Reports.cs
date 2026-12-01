@@ -33,9 +33,9 @@ namespace Jellystat_API_Core.Data.Schema
         /// <summary>pdf | png | svg | html | json</summary>
         public string Format { get; set; } = "pdf";
         public required string WebhookUrl { get; set; }
-        /// <summary>generic | discord | json</summary>
+        /// <summary>generic | discord | gotify | ntfy | json</summary>
         public string WebhookType { get; set; } = "generic";
-        /// <summary>Signs generic/json deliveries with HMAC-SHA256 (X-Jellystat-Signature) when set.</summary>
+        /// <summary>Signs generic/json deliveries with HMAC-SHA256 (X-Jellystat-Signature) when set. Gotify: the application token. ntfy: the access token.</summary>
         public string? WebhookSecret { get; set; }
         /// <summary>Text sent with the file; supports the same {{tokens}} as report text elements.</summary>
         public string? Message { get; set; }

@@ -338,7 +338,7 @@ namespace Jellystat_API_Core.Controllers
             var started = DateTime.UtcNow;
             try
             {
-                ReportWebhookSender.ValidateUrl(request.WebhookUrl);
+                ReportWebhookSender.ValidateUrl(request.WebhookType, request.WebhookUrl);
                 var (definition, name, id) = await ResolveReportAsync(request.ReportId, request.Definition, request.Name);
                 var scope = Scope(request.ServerId);
                 var model = await _reports.BuildAsync(definition, name, id, scope, request.Parameters, null, cancellationToken);
@@ -400,7 +400,7 @@ namespace Jellystat_API_Core.Controllers
             if (!ReportWebhookTypes.All.Contains(model.WebhookType)) return BadRequest($"Webhook type must be one of: {string.Join(", ", ReportWebhookTypes.All)}");
             try
             {
-                ReportWebhookSender.ValidateUrl(model.WebhookUrl);
+                ReportWebhookSender.ValidateUrl(model.WebhookType, model.WebhookUrl);
             }
             catch (ReportDefinitionException ex)
             {
@@ -429,6 +429,9 @@ namespace Jellystat_API_Core.Controllers
                 };
                 context.ReportSchedules.Add(schedule);
             }
+
+            // What the secret means depends on the type: never send a signing secret or another service's token as this one's
+            if (schedule.WebhookType != model.WebhookType) schedule.WebhookSecret = null;
 
             bool intervalChanged = schedule.IntervalMinutes != model.IntervalMinutes;
             schedule.ReportId = model.ReportId;
