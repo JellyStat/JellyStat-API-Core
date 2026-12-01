@@ -82,7 +82,7 @@ namespace Jellystat_API_Core.Controllers
                                     Item = x.item,
                                     PlayCount = visibleActivity.Count(a => a.ItemId == x.activity.ItemId && a.UserId == x.activity.UserId),
                                     PlayDuration = visibleActivity.Where(a => a.ItemId == x.activity.ItemId && a.UserId == x.activity.UserId).Sum(a => a.Duration),
-                                    FullName = x.activity.SeriesName == null
+                                    FullName = x.activity.SeriesId == null
                                                     ? x.activity.Name
                                                     : x.activity.SeriesName + " : " +
                                                     (x.item != null ? "S" + (x.item.ParentIndex == null
@@ -127,7 +127,7 @@ namespace Jellystat_API_Core.Controllers
                                         LibraryId = x.item.LibraryId,
                                         PlayCount = 1,
                                         PlayDuration = h.Duration,
-                                        FullName = h.SeriesName == null
+                                        FullName = h.SeriesId == null
                                                 ? h.Name
                                                 : h.SeriesName + " : " +
                                                 (x.item != null ? "S" + (x.item.ParentIndex == null
@@ -182,7 +182,7 @@ namespace Jellystat_API_Core.Controllers
                         Item = a.item,
                         PlayDuration = a.activity.Duration,
                         PlayCount = 1,
-                        FullName = a.activity.SeriesName == null
+                        FullName = a.activity.SeriesId == null
                                                 ? a.activity.Name
                                                 : a.activity.SeriesName + " : " +
                                                 (a.item != null ? "S" + (a.item.ParentIndex == null
