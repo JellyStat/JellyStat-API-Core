@@ -209,7 +209,7 @@ namespace Jellystat_API_Core.Classes.Tasks
 
             await loggingService.AddMessageAsync(log, $"Fetching Libraries");
             List<BaseLibrary> libraries = (await api.GetLibraries()).ToList();
-
+            List<LibraryTypes> excludedLibraryTypes = [LibraryTypes.BoxSets, LibraryTypes.Unknown, LibraryTypes.Books]; //books disabled until it can be worked on
             libraries = libraries.Where(l => l.Type != LibraryTypes.BoxSets && l.Type != LibraryTypes.Unknown).ToList();
 
             await loggingService.AddMessageAsync(log, $"Fetched {libraries.Count} libraries");
