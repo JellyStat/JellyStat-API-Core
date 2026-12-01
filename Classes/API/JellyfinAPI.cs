@@ -57,6 +57,7 @@ namespace Jellystat_API_Core.Classes.API
                         List<SessionItem>? sessionItems = JsonConvert.DeserializeObject<List<SessionItem>>(wsmessage.Data!.ToString(), Global.jsonSettings);
                         List<SessionItem>? filteredSessionItems = sessionItems.Where(s => s.NowPlayingItem != null
                                                                                     && s.NowPlayingItem.Type != ItemTypes.Trailer
+                                                                                    && s.NowPlayingItem.Type != ItemTypes.Book
                                                                                     && !s.NowPlayingItem.Providers.Contains("prerolls.video")
                                                                                     && !instance.excludedUsers.Any(u => u.UserId == s.UserId)
                                                                                     ).ToList();
