@@ -15,6 +15,7 @@ namespace Jellystat_API_Core.Enums
         Trailer,
         TvChannel,
         Unknown,
-        MusicAlbum
+        MusicAlbum,
+        Book
     }
 }
