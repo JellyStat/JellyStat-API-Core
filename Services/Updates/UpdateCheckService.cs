@@ -28,6 +28,7 @@ namespace Jellystat_API_Core.Services.Updates
         private readonly HttpClient _httpClient;
         private readonly ILogger<UpdateCheckService> _logger;
         private int _consecutiveFailures;
+        private readonly SemaphoreSlim _refreshLock = new(1, 1);
 
         private record FetchResult<T>(T? Value, string? Error = null, TimeSpan? RetryAfter = null) where T : class;
 
@@ -159,31 +160,55 @@ namespace Jellystat_API_Core.Services.Updates
         public override void Dispose()
         {
             _httpClient.Dispose();
+            _refreshLock.Dispose();
             base.Dispose();
+        }
+
+        public record RefreshResult(bool Succeeded, string? Error, TimeSpan? RetryAfter);
+
+        /// <summary>
+        /// Fetches the UI and API releases now and updates the cache with whatever succeeded.
+        /// Used by both the timer and the manual "check for updates" endpoint; calls are serialised so they never overlap.
+        /// </summary>
+        public async Task<RefreshResult> RefreshAsync(CancellationToken cancellationToken = default)
+        {
+            await _refreshLock.WaitAsync(cancellationToken);
+            try
+            {
+                var uiTask = FetchJsonAsync<UIReleaseInfo>(UIReleaseUrl, cancellationToken);
+                var apiTask = FetchJsonAsync<ApiReleaseInfo>(ApiReleaseUrl, cancellationToken);
+                await Task.WhenAll(uiTask, apiTask);
+
+                var ui = uiTask.Result;
+                var api = apiTask.Result;
+
+                Version? apiVersion = null;
+                string? apiError = api.Error;
+                if (api.Value != null && !Version.TryParse(api.Value.Version, out apiVersion))
+                {
+                    apiError = $"Invalid version '{api.Value.Version}' in {ApiReleaseUrl}";
+                }
+
+                // Keep the last good value for whichever fetch failed
+                if (ui.Value != null) LatestUi = ui.Value;
+                if (apiVersion != null) LatestApi = apiVersion;
+
+                bool succeeded = ui.Value != null && apiVersion != null;
+                string? error = succeeded ? null : string.Join("; ", new[] { ui.Error, apiError }.Where(e => e != null));
+                return new RefreshResult(succeeded, error, new[] { ui.RetryAfter, api.RetryAfter }.Max());
+            }
+            finally
+            {
+                _refreshLock.Release();
+            }
         }
 
         /// <summary>Runs one check and returns how long to wait before the next.</summary>
         private async Task<TimeSpan> CheckAsync(CancellationToken stoppingToken)
         {
-            var uiTask = FetchJsonAsync<UIReleaseInfo>(UIReleaseUrl, stoppingToken);
-            var apiTask = FetchJsonAsync<ApiReleaseInfo>(ApiReleaseUrl, stoppingToken);
-            await Task.WhenAll(uiTask, apiTask);
+            var result = await RefreshAsync(stoppingToken);
 
-            var ui = uiTask.Result;
-            var api = apiTask.Result;
-
-            Version? apiVersion = null;
-            string? apiError = api.Error;
-            if (api.Value != null && !Version.TryParse(api.Value.Version, out apiVersion))
-            {
-                apiError = $"Invalid version '{api.Value.Version}' in {ApiReleaseUrl}";
-            }
-
-            // Keep the last good value for whichever fetch failed
-            if (ui.Value != null) LatestUi = ui.Value;
-            if (apiVersion != null) LatestApi = apiVersion;
-
-            if (ui.Value != null && apiVersion != null)
+            if (result.Succeeded)
             {
                 if (_consecutiveFailures > 0)
                 {
@@ -198,14 +223,13 @@ namespace Jellystat_API_Core.Services.Updates
             // Exponential backoff: 30m, 1h, 2h, ... capped at 24h. A longer Retry-After from GitHub wins.
             double factor = Math.Pow(2, Math.Min(_consecutiveFailures - 1, 10));
             TimeSpan backoff = TimeSpan.FromTicks(Math.Min(InitialBackoff.Ticks * (long)factor, MaxBackoff.Ticks));
-            TimeSpan? retryAfter = new[] { ui.RetryAfter, api.RetryAfter }.Max();
+            TimeSpan? retryAfter = result.RetryAfter;
             if (retryAfter > backoff)
             {
                 backoff = retryAfter.Value < MaxBackoff ? retryAfter.Value : MaxBackoff;
             }
 
-            _logger.LogWarning("Update check failed ({Errors}); retrying in {Delay}",
-                string.Join("; ", new[] { ui.Error, apiError }.Where(e => e != null)), backoff);
+            _logger.LogWarning("Update check failed ({Errors}); retrying in {Delay}", result.Error, backoff);
 
             return backoff;
         }

@@ -931,6 +931,26 @@ namespace Jellystat_API_Core.Controllers
         [HttpGet("Version", Name = "Version")]
         public ActionResult GetVersion()
         {
+            return Ok(BuildVersionInfo());
+        }
+
+        /// <summary>Checks GitHub now, refreshes the cached release info, and returns the same payload as /Api/Version.</summary>
+        [HttpPost("CheckForUpdates", Name = "CheckForUpdates")]
+        [PermissionAuthorize(PermissionTypes.Administrator)]
+        public async Task<ActionResult> CheckForUpdates(CancellationToken cancellationToken)
+        {
+            var result = await _updateCheckService.RefreshAsync(cancellationToken);
+            if (!result.Succeeded)
+            {
+                _logger.LogWarning("Manual update check failed: {Error}", result.Error);
+                return StatusCode(StatusCodes.Status502BadGateway, new { Error = "Could not reach the update server. Please try again later." });
+            }
+
+            return Ok(BuildVersionInfo());
+        }
+
+        private object BuildVersionInfo()
+        {
             string version = UpdateCheckService.CurrentApiVersion.ToString();
             string UITag = UpdateCheckService.GetCurrentUITag();
 
@@ -944,7 +964,7 @@ namespace Jellystat_API_Core.Controllers
                 hasUpdate = true;
             }
 
-            return Ok(new
+            return new
             {
                 apiVersion = version,
                 LatestApiVersion = latestApiVersion?.ToString() ?? string.Empty,
@@ -952,7 +972,7 @@ namespace Jellystat_API_Core.Controllers
                 CurrentUiTag = UITag,
                 LatestUiTag = releaseInfo?.Id ?? string.Empty,
                 UIHasUpdate = hasUpdate
-            });
+            };
 
         }
 
