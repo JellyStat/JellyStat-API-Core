@@ -186,7 +186,7 @@ namespace Jellystat_API_Core.Classes.Tasks
                     Client = s.Client,
                     Device = s.DeviceName,
                     DeviceId = s.DeviceId,
-                    ItemId = s.NowPlayingItem!.Id,
+                    ItemId = s.NowPlayingItem!.ActivityItemId,
                     SeriesId = s.NowPlayingItem!.SeriesId,
                     SeasonId = s.NowPlayingItem!.SeasonId,
                     Duration = 0,
@@ -198,7 +198,6 @@ namespace Jellystat_API_Core.Classes.Tasks
                     IpAddress = s.IPAddress,
                     IsPaused = s.IsPaused,
                     RuntimeTicks = s.NowPlayingItem!.RuntimeTicks,
-                    ProgramId = s.NowPlayingItem!.CurrentProgram?.Id,
                     ItemType = s.NowPlayingItem!.Type,
                     SeasonNumber = s.NowPlayingItem!.ParentIndexNumber,
                     EpisodeNumber = s.NowPlayingItem!.IndexNumber
@@ -276,9 +275,8 @@ namespace Jellystat_API_Core.Classes.Tasks
                 List<Data.Schema.Activity> ExistingRecordsToUpdate = ExistingRecords.Where(er =>
                 {
                     var key = (er.ServerId, er.UserId, er.ItemId);
-                    // Live TV plays are split per programme but keyed by channel, so never resume them
                     return playbackLookup.Contains(key) &&
-                           playbackLookup[key].Any(d => d.ItemType != ItemTypes.TvChannel && (d.Duration + er.Duration).ToTicks() <= d.RuntimeTicks);
+                           playbackLookup[key].Any(d => (d.Duration + er.Duration).ToTicks() <= d.RuntimeTicks);
                 }).ToList();
 
                 if (ExistingRecordsToUpdate.IsNotEmpty())
@@ -345,7 +343,7 @@ namespace Jellystat_API_Core.Classes.Tasks
                     await scope.ServiceProvider.GetRequiredService<IOutputCacheStore>().EvictByTagAsync(UserScopedCachePolicy.Tag, CancellationToken.None);
                 }
 
-                watchdogData = watchdogData.Where(wd => !activityData.Any(d => d.UserId == wd.UserId && d.DeviceId == wd.DeviceId && d.ItemId == wd.ItemId && d.ProgramId == wd.ProgramId)).ToList();
+                watchdogData = watchdogData.Where(wd => !activityData.Any(d => d.UserId == wd.UserId && d.DeviceId == wd.DeviceId && d.ItemId == wd.ItemId)).ToList();
 
                 foreach (ActivityStaging ended in endedPlayback)
                 {
@@ -371,11 +369,11 @@ namespace Jellystat_API_Core.Classes.Tasks
             if (watchdogData.IsEmpty()) return sessionData;
 
             // Create HashSet for O(1) lookup instead of O(n) with Any()
-            var watchdogKeys = watchdogData.Select(wd => (wd.UserId, wd.DeviceId, wd.ItemId, wd.ProgramId)).ToHashSet();
+            var watchdogKeys = watchdogData.Select(wd => (wd.UserId, wd.DeviceId, wd.ItemId)).ToHashSet();
 
             List<BaseSessionItem> newSessionData = sessionData.Where(s =>
             {
-                var key = (s.UserId, s.DeviceId, s.NowPlayingItem!.Id, s.NowPlayingItem!.CurrentProgram?.Id);
+                var key = (s.UserId, s.DeviceId, s.NowPlayingItem!.ActivityItemId);
                 return !watchdogKeys.Contains(key);
             }).ToList();
 
@@ -386,7 +384,7 @@ namespace Jellystat_API_Core.Classes.Tasks
         {
             foreach (ActivityStaging item in watchdogData)
             {
-                BaseSessionItem? sessionItem = sessionData.FirstOrDefault(s => s.UserId == item.UserId && s.DeviceId == item.DeviceId && s.NowPlayingItem!.Id == item.ItemId && s.NowPlayingItem!.CurrentProgram?.Id == item.ProgramId);
+                BaseSessionItem? sessionItem = sessionData.FirstOrDefault(s => s.UserId == item.UserId && s.DeviceId == item.DeviceId && s.NowPlayingItem!.ActivityItemId == item.ItemId);
                 if (sessionItem != null && sessionItem.IsPaused != item.IsPaused)
                 {
                     item.IsPaused = sessionItem.IsPaused;
@@ -411,8 +409,8 @@ namespace Jellystat_API_Core.Classes.Tasks
         {
             if (sessionData.IsEmpty()) return watchdogData;
 
-            var sessionKeys = sessionData.Select(s => (s.UserId, s.DeviceId, s.NowPlayingItem!.Id, s.NowPlayingItem!.CurrentProgram?.Id)).ToHashSet();
-            return watchdogData.Where(wd => !sessionKeys.Contains((wd.UserId, wd.DeviceId, wd.ItemId, wd.ProgramId))).ToList();
+            var sessionKeys = sessionData.Select(s => (s.UserId, s.DeviceId, s.NowPlayingItem!.ActivityItemId)).ToHashSet();
+            return watchdogData.Where(wd => !sessionKeys.Contains((wd.UserId, wd.DeviceId, wd.ItemId))).ToList();
         }
 
         public async Task<List<Data.Schema.Activity>> GetLatestActivity(ApplicationDbContext context, bool refresh = false)

@@ -38,6 +38,10 @@ namespace Jellystat_API_Core.Models.API.Base
             set => _runtimeTicks = value;
         }
 
+        // Live TV: activity is tracked per programme, so the airing programme is the played item
+        [JsonIgnore]
+        public string ActivityItemId => Type == ItemTypes.TvChannel && !string.IsNullOrEmpty(CurrentProgram?.Id) ? CurrentProgram.Id : Id;
+
         // Live TV: how far into the airing programme it is, so position reads against RuntimeTicks like any other item
         [JsonIgnore]
         public long? LiveTvPositionTicks => Type == ItemTypes.TvChannel && CurrentProgram?.StartDate is DateTime start

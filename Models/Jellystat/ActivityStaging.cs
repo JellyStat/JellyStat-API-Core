@@ -29,8 +29,6 @@ namespace Jellystat_API_Core.Models.Jellystat
         public string IpAddress { get; set; }
         public bool IsPaused { get; set; } = false;
         public long RuntimeTicks { get; set; } = 0;
-        // Live TV: a new programme on the same channel starts a new play
-        public string? ProgramId { get; set; }
         // Only kept for webhook payloads
         public ItemTypes ItemType { get; set; } = ItemTypes.Unknown;
         public int? SeasonNumber { get; set; }
