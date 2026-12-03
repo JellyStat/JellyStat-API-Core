@@ -16,6 +16,7 @@ namespace Jellystat_API_Core.Enums
         TvChannel,
         Unknown,
         MusicAlbum,
-        Book
+        Book,
+        Photo
     }
 }

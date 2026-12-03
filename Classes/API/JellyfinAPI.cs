@@ -58,6 +58,7 @@ namespace Jellystat_API_Core.Classes.API
                         List<SessionItem>? filteredSessionItems = sessionItems.Where(s => s.NowPlayingItem != null
                                                                                     && s.NowPlayingItem.Type != ItemTypes.Trailer
                                                                                     && s.NowPlayingItem.Type != ItemTypes.Book
+                                                                                    && s.NowPlayingItem.Type != ItemTypes.Photo
                                                                                     && !s.NowPlayingItem.Providers.Contains("prerolls.video")
                                                                                     && !instance.excludedUsers.Any(u => u.UserId == s.UserId)
                                                                                     ).ToList();
@@ -193,6 +194,17 @@ namespace Jellystat_API_Core.Classes.API
 
         }
 
+        private static readonly string[] CommonItemQueryParams =
+        [
+            "fields=MediaSources,DateCreated,Genres,Path",
+            "isMissing=false",
+            "collapseBoxSetItems=false",
+            "excludeLocationTypes=Virtual",
+            "ExcludeItemTypes=Folder,Studio,Genre,Photo,PhotoAlbum",
+            "sortBy=DateCreated",
+            "sortOrder=Descending"
+        ];
+
         public async Task<IList<BaseItem>> GetItemsByIds(List<string> itemIds, int startIndex = 0, int increment = 200, int limit = 200, bool recursive = true)
         {
             if (itemIds.IsEmpty())
@@ -203,17 +215,11 @@ namespace Jellystat_API_Core.Classes.API
             var queryParams = new List<string>
             {
                 $"Ids={string.Join(",", itemIds.Select(Uri.EscapeDataString))}",
-                $"fields=MediaSources,DateCreated,Genres,Path",
-                $"isMissing=false",
-                $"collapseBoxSetItems=false",
-                $"excludeLocationTypes=Virtual",
                 $"StartIndex={startIndex}",
                 $"Limit={limit}",
-                $"Recursive={recursive.ToString().ToLower()}",
-                "ExcludeItemTypes=Folder,Studio,Genre",
-                "sortBy=DateCreated",
-                "sortOrder=Descending"
+                $"Recursive={recursive.ToString().ToLower()}"
             };
+            queryParams.AddRange(CommonItemQueryParams);
 
             var queryString = string.Join("&", queryParams);
             var response = await httpClient.GetAsync($"/Items?{queryString}");
@@ -229,18 +235,11 @@ namespace Jellystat_API_Core.Classes.API
             var queryParams = new List<string>
             {
                 $"ParentId={Uri.EscapeDataString(id)}",
-                $"fields=MediaSources,DateCreated,Genres,Path",
-                $"isMissing=false",
-                $"collapseBoxSetItems=false",
-                $"excludeLocationTypes=Virtual",
                 $"StartIndex={startIndex}",
                 $"Limit={limit}",
-                $"Recursive={recursive.ToString().ToLower()}",
-                "ExcludeItemTypes=Folder,Studio,Genre",
-                "sortBy=DateCreated",
-                "sortOrder=Descending"
-
+                $"Recursive={recursive.ToString().ToLower()}"
             };
+            queryParams.AddRange(CommonItemQueryParams);
 
             if (itemIds != null && itemIds.Any())
             {
