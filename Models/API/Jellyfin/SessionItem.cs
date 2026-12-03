@@ -1,4 +1,5 @@
-﻿using Jellystat_API_Core.Models.API.Base;
+﻿using System.Runtime.Serialization;
+using Jellystat_API_Core.Models.API.Base;
 using Newtonsoft.Json;
 
 namespace Jellystat_API_Core.Models.API.Jellyfin
@@ -62,6 +63,15 @@ namespace Jellystat_API_Core.Models.API.Jellyfin
 
         public override string? UserImageTag { get => UserPrimaryImageTag; set => UserPrimaryImageTag = value; }
         public SessionCapabilities? Capabilities { set => DeviceIconUrl = value?.IconUrl; }
+
+        // Live TV reports position since tune-in; use the position within the airing programme instead
+        [OnDeserialized]
+        private void ApplyLiveTvPosition(StreamingContext _)
+        {
+            if (NowPlayingItem?.LiveTvPositionTicks is not long position) return;
+            PlayState ??= new PlayState();
+            PlayState.PositionTicks = position;
+        }
 
 
     }

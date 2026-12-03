@@ -1,5 +1,6 @@
 ﻿using Jellystat_API_Core.Attributes;
 using Jellystat_API_Core.Enums;
+using Newtonsoft.Json;
 
 namespace Jellystat_API_Core.Models.API.Base
 {
@@ -27,7 +28,21 @@ namespace Jellystat_API_Core.Models.API.Base
         public virtual string? SeriesName { get; set; }
         public virtual string? SeriesId { get; set; }
         public virtual string? SeasonId { get; set; }
-        public virtual long RuntimeTicks { get; set; } = 0;
+        public virtual BaseProgram? CurrentProgram { get; set; }
+
+        // Live TV channels have no runtime of their own; the airing programme carries it
+        private long _runtimeTicks = 0;
+        public virtual long RuntimeTicks
+        {
+            get => _runtimeTicks == 0 && Type == ItemTypes.TvChannel ? CurrentProgram?.RunTimeTicks ?? 0 : _runtimeTicks;
+            set => _runtimeTicks = value;
+        }
+
+        // Live TV: how far into the airing programme it is, so position reads against RuntimeTicks like any other item
+        [JsonIgnore]
+        public long? LiveTvPositionTicks => Type == ItemTypes.TvChannel && CurrentProgram?.StartDate is DateTime start
+            ? Math.Clamp((DateTime.UtcNow - start.ToUniversalTime()).Ticks, 0, RuntimeTicks)
+            : null;
         public virtual int? ParentIndexNumber { get; set; }
         public virtual int? IndexNumber { get; set; }
     }
