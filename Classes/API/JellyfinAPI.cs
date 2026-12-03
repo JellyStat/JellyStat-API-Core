@@ -200,7 +200,7 @@ namespace Jellystat_API_Core.Classes.API
             "isMissing=false",
             "collapseBoxSetItems=false",
             "excludeLocationTypes=Virtual",
-            "ExcludeItemTypes=Folder,Studio,Genre,Photo,PhotoAlbum",
+            "ExcludeItemTypes=Folder,Studio,Genre,Photo,PhotoAlbum,Book,AudioBook",
             "sortBy=DateCreated",
             "sortOrder=Descending"
         ];
