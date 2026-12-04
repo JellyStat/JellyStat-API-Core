@@ -161,7 +161,7 @@ namespace Jellystat_API_Core.Controllers
             if (!grouped)
             {
                 var paged = context.ItemsWithParentData.VisibleTo(HttpContext.User, context)
-                           .Where(i => i.ServerId == ServerId)
+                           .Where(i => i.ServerId == ServerId && !i.archived)
                            .Gridify(query);
 
                 var pagedData = paged.Data
@@ -174,6 +174,7 @@ namespace Jellystat_API_Core.Controllers
             var baseQuery = context.Items.VisibleTo(HttpContext.User, context)
                 .AsNoTracking()
                 .Where(x => x.ServerId == ServerId
+                    && !x.archived
                     && x.Type != ItemTypes.Unknown
                     && x.Type != ItemTypes.Series).ApplyFiltering(query);
 
@@ -188,7 +189,8 @@ namespace Jellystat_API_Core.Controllers
                     GroupId = g.Key.GroupId,
                     DateCreated = g.Key.CreatedDate,
                     Count = g.Count(),
-                    LatestDateCreated = g.Key.CreatedDate,
+                    // The newest item's real timestamp, so the UI shows the group's date in local time
+                    LatestDateCreated = g.Max(x => x.DateCreated),
                     RepresentativeItemId = g
                         .OrderByDescending(x => x.DateCreated)
                         .ThenBy(x => x.Id)
@@ -227,12 +229,15 @@ namespace Jellystat_API_Core.Controllers
                 .ToList();
 
             var childLookup = multiItemGroupIds.Count == 0
-                ? Enumerable.Empty<Items>().ToLookup(_ => string.Empty)
+                ? Enumerable.Empty<Items>().ToLookup(_ => (GroupId: string.Empty, Day: DateTime.MinValue))
                 : (await baseQuery
                     .Where(x => multiItemGroupIds.Contains(!string.IsNullOrEmpty(x.ParentId) ? x.ParentId! : x.Id))
                     .OrderByDescending(x => x.DateCreated)
+                    // Day computed by the database, exactly like the grouping, so the two can't disagree
+                    .Select(x => new { Item = x, Day = x.DateCreated.HasValue ? x.DateCreated.Value.Date : DateTime.MinValue })
                     .ToListAsync())
-                    .ToLookup(x => !string.IsNullOrEmpty(x.ParentId) ? x.ParentId! : x.Id);
+                    .ToLookup(x => (GroupId: !string.IsNullOrEmpty(x.Item.ParentId) ? x.Item.ParentId! : x.Item.Id, x.Day),
+                              x => x.Item);
 
             var data = pagedGroups
                 .Select(g =>
@@ -246,8 +251,12 @@ namespace Jellystat_API_Core.Controllers
 
                     return new RecentlyAdded(item,
                         g.Count > 1
-                            ? childLookup[g.GroupId].ToList()
-                            : new List<Items>());
+                            ? childLookup[(g.GroupId, g.DateCreated)].ToList()
+                            : new List<Items>())
+                    {
+                        // A group is shown as its parent, whose own date is when the parent was added
+                        DateCreated = g.LatestDateCreated
+                    };
                 })
                 .Where(x => x != null)
                 .Select(x => x!)

@@ -128,7 +128,8 @@ namespace Jellystat_API_Core.Services.Reports.Query
                 return new NormalizedGroup(negate, parts);
             }
 
-            object? Value() => ReportValueConverter.Convert(value, prop.PropertyType, field);
+            // Dates without an offset are days in the report's time zone
+            object? Value() => ReportValueConverter.Convert(value, prop.PropertyType, field, Zone);
 
             switch (op)
             {
@@ -138,15 +139,17 @@ namespace Jellystat_API_Core.Services.Reports.Query
 
                 case Op.In:
                 case Op.NotIn:
-                    var values = ReportValueConverter.ConvertList(value, prop.PropertyType, field);
+                    var values = ReportValueConverter.ConvertList(value, prop.PropertyType, field, Zone);
                     if (values.Count == 0) return null;
                     return Simple(op, null, values);
 
                 case Op.Between:
                     object? from = ReportValueConverter.IsMissing(value) ? null : Value();
-                    object? to = ReportValueConverter.IsMissing(valueTo) ? null : ReportValueConverter.Convert(valueTo, prop.PropertyType, field);
+                    // A plain end date ("2026-10-28") includes the whole of that day
+                    DateTime? endOfDay = type == typeof(DateTime) ? ReportValueConverter.StartOfNextDay(valueTo, Zone) : null;
+                    object? to = endOfDay ?? (ReportValueConverter.IsMissing(valueTo) ? null : ReportValueConverter.Convert(valueTo, prop.PropertyType, field, Zone));
                     if (from == null && to == null) return null;
-                    return Range(from, Op.Gte, to, Op.Lte);
+                    return Range(from, Op.Gte, to, endOfDay.HasValue ? Op.Lt : Op.Lte);
 
                 case Op.LastNDays:
                     return Simple(Op.Gte, utcNow.AddDays(-ReportValueConverter.ToDouble(value, field)));
@@ -169,6 +172,19 @@ namespace Jellystat_API_Core.Services.Reports.Query
 
                 default:
                     if (ReportValueConverter.IsMissing(value)) return null;
+                    // A plain date ("2026-10-28") means the whole of that day
+                    DateTime? nextDay = type == typeof(DateTime) ? ReportValueConverter.StartOfNextDay(value, Zone) : null;
+                    if (nextDay.HasValue)
+                    {
+                        switch (op)
+                        {
+                            case Op.Lte: return Simple(Op.Lt, nextDay.Value);
+                            case Op.Gt: return Simple(Op.Gte, nextDay.Value);
+                            case Op.Eq: return Range(Value(), Op.Gte, nextDay.Value, Op.Lt);
+                            // x < start OR x >= next day; negated, both parts flip and must both hold
+                            case Op.Neq: return new NormalizedGroup(!negate, [Simple(Op.Lt, Value()), Simple(Op.Gte, nextDay.Value)]);
+                        }
+                    }
                     return Simple(op, Value());
             }
         }

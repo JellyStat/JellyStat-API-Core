@@ -403,6 +403,19 @@ namespace Jellystat_API_Core.Controllers
                     Duration = (long?)x.activity.Duration ?? 0L
                 });
 
+            // Group by the caller's calendar: shift the stored UTC times by the offset the filter dates were sent with
+            var (startDate, endDate, offset) = GetDateCreatedRange(query.Filter);
+            if (offset != TimeSpan.Zero)
+            {
+                double offsetMinutes = offset.TotalMinutes;
+                baseQuery = baseQuery.Select(x => new
+                {
+                    DateCreated = x.DateCreated.AddMinutes(offsetMinutes),
+                    x.LibraryName,
+                    x.Duration
+                });
+            }
+
             List<dynamic> grouped = null!;
 
             if (metric == StatMetric.Date)
@@ -491,7 +504,82 @@ namespace Jellystat_API_Core.Controllers
                 result.Add(cs);
             }
 
+            // Pad the filtered date range's start/end with zero values when they have no data
+            if (metric == StatMetric.Date && result.Count > 0)
+            {
+                var legends = result.SelectMany(r => r.Stats).Select(s => s.Legend).Distinct().ToList();
+                List<ChartStat> ZeroStats() => legends.Select(l => new ChartStat { Legend = l }).ToList();
+
+                if (startDate.HasValue)
+                {
+                    string startKey = startDate.Value.ToString(dateFormat);
+                    if (!result.Any(r => r.Key == startKey))
+                    {
+                        result.Insert(0, new ChartStats { Key = startKey, Stats = ZeroStats() });
+                    }
+                }
+
+                if (endDate.HasValue)
+                {
+                    string endKey = endDate.Value.ToString(dateFormat);
+                    if (!result.Any(r => r.Key == endKey))
+                    {
+                        result.Add(new ChartStats { Key = endKey, Stats = ZeroStats() });
+                    }
+                }
+            }
+
             return result;
+        }
+
+        // Reads the DateCreated lower/upper bounds out of a Gridify filter, e.g. "DateCreated>=2026-11-01T00:00:00+02:00",
+        // as days in the offset they were sent with, plus that offset (the lower bound's when both are given; UTC when none)
+        private static (DateTime? Start, DateTime? End, TimeSpan Offset) GetDateCreatedRange(string? filter)
+        {
+            DateTime? start = null;
+            DateTime? end = null;
+            TimeSpan? startOffset = null;
+            TimeSpan? endOffset = null;
+            if (string.IsNullOrWhiteSpace(filter))
+            {
+                return (start, end, TimeSpan.Zero);
+            }
+
+            var matches = System.Text.RegularExpressions.Regex.Matches(
+                filter, @"DateCreated\s*(>=|<=|>|<)\s*([^,|)]+)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+            foreach (System.Text.RegularExpressions.Match match in matches)
+            {
+                if (!DateTimeOffset.TryParse(match.Groups[2].Value.Trim(), System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AssumeUniversal, out var parsed))
+                {
+                    continue;
+                }
+
+                // Wall-clock time in the offset it was sent with
+                var value = parsed.DateTime;
+
+                switch (match.Groups[1].Value)
+                {
+                    case ">=":
+                    case ">":
+                        start = value.Date;
+                        startOffset = parsed.Offset;
+                        break;
+                    case "<=":
+                        end = value.Date;
+                        endOffset = parsed.Offset;
+                        break;
+                    case "<":
+                        // Exclusive upper bound at midnight means the previous day is the last one included
+                        end = value.TimeOfDay == TimeSpan.Zero ? value.Date.AddDays(-1) : value.Date;
+                        endOffset = parsed.Offset;
+                        break;
+                }
+            }
+
+            return (start, end, startOffset ?? endOffset ?? TimeSpan.Zero);
         }
 
         [HttpGet("CodecStats", Name = "CodecStats")]
