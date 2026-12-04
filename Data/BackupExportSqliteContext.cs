@@ -18,6 +18,7 @@ namespace Jellystat_API_Core.Data
         public DbSet<BackupServer> Servers => Set<BackupServer>();
         public DbSet<BackupLibraries> Libraries => Set<BackupLibraries>();
         public DbSet<BackupExcludedLibraries> ExcludedLibraries => Set<BackupExcludedLibraries>();
+        public DbSet<BackupLibrarySizeHistory> LibrarySizeHistory => Set<BackupLibrarySizeHistory>();
         public DbSet<BackupExcludedUsers> ExcludedUsers => Set<BackupExcludedUsers>();
         public DbSet<BackupLogs> Logs => Set<BackupLogs>();
 
@@ -77,6 +78,12 @@ namespace Jellystat_API_Core.Data
             {
                 entity.ToTable("ExcludedLibraries");
                 entity.HasKey(e => new { e.ServerId, e.LibraryId });
+            });
+
+            modelBuilder.Entity<BackupLibrarySizeHistory>(entity =>
+            {
+                entity.ToTable("LibrarySizeHistory");
+                entity.HasKey(e => new { e.ServerId, e.LibraryId, e.Date });
             });
 
             modelBuilder.Entity<BackupExcludedUsers>(entity =>

@@ -234,6 +234,27 @@ namespace Jellystat_API_Core.Classes.Tasks
                     await loggingService.AddMessageAsync(log, $"Excluded Libraries Table Exported Successfully");
 
                     await ExportInBatchesAsync(
+                        sourceContext.LibrarySizeHistory
+                            .AsNoTracking()
+                            .OrderBy(h => h.ServerId)
+                            .ThenBy(h => h.LibraryId)
+                            .ThenBy(h => h.Date)
+                            .AsAsyncEnumerable(),
+                        backupContext.LibrarySizeHistory,
+                        backupContext,
+                        history => new BackupLibrarySizeHistory
+                        {
+                            ServerId = history.ServerId,
+                            LibraryId = history.LibraryId,
+                            Date = history.Date,
+                            Size = history.Size,
+                            ItemCount = history.ItemCount,
+                        },
+                        cancellationToken);
+
+                    await loggingService.AddMessageAsync(log, $"Library Size History Table Exported Successfully");
+
+                    await ExportInBatchesAsync(
                         sourceContext.ExcludedUsers
                             .AsNoTracking()
                             .OrderBy(e => e.ServerId)

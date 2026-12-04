@@ -57,6 +57,7 @@ namespace Jellystat_API_Core.Classes.Tasks
                         List<Libraries> syncedLibraries = libraries.Where(l => !excludedLibraries.Any(el => el.LibraryId == l.Id)).ToList();
                         await SyncLibraryItems(context, syncedLibraries, log, loggingService, cancellationToken);
                         StagingCounts counts = await UpdateFromStaging(context, log, loggingService, true, cancellationToken);
+                        await RecordLibrarySizes(context, syncedLibraries, log, loggingService, cancellationToken);
                         await MigrateArchivedActivity(context, log, loggingService);
                         await loggingService.AddMessageAsync(log, $"Full sync completed for server {api.config.Name}");
                         await loggingService.SuccessAsync(log);
@@ -477,6 +478,33 @@ namespace Jellystat_API_Core.Classes.Tasks
                     GROUP BY parent.""Id""
                 ) AS agg
                 WHERE p.""Id"" = agg.""Id""", cancellationToken);
+        }
+
+        /// <summary>
+        /// Saves today's (UTC) total size and item count for each synced library, replacing any earlier snapshot from today.
+        /// Series and Seasons are skipped because their sizes are roll-ups of their children; archived items are gone from disk.
+        /// Only called from a full sync: a partial sync reads too few items and archives nothing, so its totals would be wrong.
+        /// </summary>
+        private async Task RecordLibrarySizes(ApplicationDbContext context, List<Libraries> libraries, Logs log, ITaskLogging loggingService, CancellationToken cancellationToken)
+        {
+            string serverId = api.config.Id;
+            string[] libraryIds = libraries.Where(l => !l.archived).Select(l => l.Id).ToArray();
+            DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+            int recorded = await context.Database.ExecuteSqlAsync($@"
+                INSERT INTO ""LibrarySizeHistory"" (""ServerId"", ""LibraryId"", ""Date"", ""Size"", ""ItemCount"")
+                SELECT l.""ServerId"", l.""Id"", {today}, COALESCE(SUM(i.""Size""), 0)::bigint, COUNT(i.""Id"")::int
+                FROM ""Libraries"" AS l
+                LEFT JOIN ""Items"" AS i
+                    ON i.""ServerId"" = l.""ServerId"" AND i.""LibraryId"" = l.""Id""
+                    AND NOT i.""archived""
+                    AND i.""Type"" NOT IN ({(int)ItemTypes.Series}, {(int)ItemTypes.Season})
+                WHERE l.""ServerId"" = {serverId} AND l.""Id"" = ANY({libraryIds})
+                GROUP BY l.""ServerId"", l.""Id""
+                ON CONFLICT (""ServerId"", ""LibraryId"", ""Date"")
+                DO UPDATE SET ""Size"" = EXCLUDED.""Size"", ""ItemCount"" = EXCLUDED.""ItemCount""", cancellationToken);
+
+            await loggingService.AddMessageAsync(log, $"Recorded size snapshot for {recorded} libraries on server {api.config.Name}");
         }
 
         private async Task<StagingCounts> UpdateFromStaging(ApplicationDbContext context, Logs log, ITaskLogging loggingService, bool performArchiveStep = true, CancellationToken cancellationToken = default)

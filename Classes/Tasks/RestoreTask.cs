@@ -257,6 +257,33 @@ namespace Jellystat_API_Core.Classes.Tasks
 
                         await loggingService.AddMessageAsync(log, $"Excluded Libraries Table Restored Successfully");
 
+                        // Backups made before size history existed don't have this table
+                        bool hasSizeHistory = await backupContext.Database
+                            .SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name = 'LibrarySizeHistory'")
+                            .SingleAsync(cancellationToken) > 0;
+                        if (hasSizeHistory)
+                        {
+                            await ImportInBatchesAsync(
+                            backupContext.LibrarySizeHistory
+                                .AsNoTracking()
+                                .OrderBy(h => h.ServerId)
+                                .ThenBy(h => h.LibraryId)
+                                .ThenBy(h => h.Date)
+                                .AsAsyncEnumerable(),
+                            sourceContext.LibrarySizeHistory,
+                            sourceContext,
+                            history => new LibrarySizeHistory
+                            {
+                                ServerId = history.ServerId,
+                                LibraryId = history.LibraryId,
+                                Date = history.Date,
+                                Size = history.Size,
+                                ItemCount = history.ItemCount,
+                            }, cancellationToken);
+
+                            await loggingService.AddMessageAsync(log, $"Library Size History Table Restored Successfully");
+                        }
+
                         await ImportInBatchesAsync(
                         backupContext.Logs
                          .AsNoTracking()

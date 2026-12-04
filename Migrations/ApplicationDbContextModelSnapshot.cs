@@ -508,6 +508,28 @@ namespace Jellystat_API_Core.Migrations
                     b.ToTable("Libraries");
                 });
 
+            modelBuilder.Entity("Jellystat_API_Core.Data.Schema.LibrarySizeHistory", b =>
+                {
+                    b.Property<string>("ServerId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("LibraryId")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ItemCount")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("ServerId", "LibraryId", "Date");
+
+                    b.ToTable("LibrarySizeHistory");
+                });
+
             modelBuilder.Entity("Jellystat_API_Core.Data.Schema.LocalUsers", b =>
                 {
                     b.Property<string>("Id")
@@ -1072,6 +1094,17 @@ namespace Jellystat_API_Core.Migrations
                         .IsRequired();
 
                     b.Navigation("Server");
+                });
+
+            modelBuilder.Entity("Jellystat_API_Core.Data.Schema.LibrarySizeHistory", b =>
+                {
+                    b.HasOne("Jellystat_API_Core.Data.Schema.Libraries", "Library")
+                        .WithMany()
+                        .HasForeignKey("ServerId", "LibraryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Library");
                 });
 
             modelBuilder.Entity("Jellystat_API_Core.Data.Schema.ReportSchedules", b =>

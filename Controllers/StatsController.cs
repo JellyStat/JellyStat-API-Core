@@ -532,6 +532,93 @@ namespace Jellystat_API_Core.Controllers
             return result;
         }
 
+        // Total size per library per day, from the snapshots each full sync saves. Days without a snapshot repeat the
+        // last known size; an archived library's line ends at its last snapshot. The filter applies to the snapshots,
+        // e.g. Date>=2026-09-05,Date<=2026-12-04 (UTC days) or LibraryId=... for one library; the chart spans the
+        // first to the last matching snapshot.
+        // Week and Month return one point per period: its size on the period's last day (or the last snapshot's, if sooner),
+        // keyed by the week's Monday (yyyy-MM-dd) or the month (yyyy-MM).
+        [HttpGet("LibrarySizeTrends", Name = "LibrarySizeTrends")]
+        public List<ChartStats> GetLibrarySizeTrends([FromQuery] GridifyQuery query, string? ServerId, TrendInterval interval = TrendInterval.Day)
+        {
+            if (!HttpContext.User.IsAdministrator() || ServerId == null)
+            {
+                ServerId = HttpContext.User.GetServerId();
+            }
+
+            var visibleLibraries = context.Libraries.VisibleTo(HttpContext.User, context)
+                .Where(l => l.ServerId == ServerId && !context.ExcludedLibraries.Any(el => el.ServerId == l.ServerId && el.LibraryId == l.Id));
+
+            var snapshots = context.LibrarySizeHistory
+                .Where(h => h.ServerId == ServerId)
+                .ApplyFiltering(query)
+                .Join(visibleLibraries,
+                      h => new { h.ServerId, h.LibraryId },
+                      l => new { l.ServerId, LibraryId = l.Id },
+                      (h, l) => new { h.LibraryId, l.Name, l.archived, h.Date, h.Size, h.ItemCount })
+                .OrderBy(h => h.Date)
+                .ToList();
+
+            var libraries = snapshots
+                .GroupBy(s => s.LibraryId)
+                .Select(g => new { Id = g.Key, g.First().Name, g.First().archived })
+                .ToList();
+
+            var result = new List<ChartStats>();
+            if (snapshots.Count == 0)
+            {
+                return result;
+            }
+
+            var byLibrary = snapshots.GroupBy(s => s.LibraryId).ToDictionary(g => g.Key, g => g.ToList());
+            DateOnly firstDay = snapshots[0].Date;
+            DateOnly lastDay = snapshots[^1].Date;
+
+            string PeriodKey(DateOnly day) => interval switch
+            {
+                TrendInterval.Week => day.AddDays(-(((int)day.DayOfWeek + 6) % 7)).ToString("yyyy-MM-dd"),
+                TrendInterval.Month => day.ToString("yyyy-MM"),
+                _ => day.ToString("yyyy-MM-dd")
+            };
+
+            for (DateOnly day = firstDay; day <= lastDay; day = day.AddDays(1))
+            {
+                // Only the last day of each period becomes a point
+                string key = PeriodKey(day);
+                if (day < lastDay && PeriodKey(day.AddDays(1)) == key)
+                {
+                    continue;
+                }
+
+                var cs = new ChartStats { Key = key };
+
+                foreach (var library in libraries)
+                {
+                    if (!byLibrary.TryGetValue(library.Id, out var history))
+                    {
+                        continue;
+                    }
+
+                    var latest = history.LastOrDefault(h => h.Date <= day);
+                    if (latest == null || (library.archived && day > history[^1].Date))
+                    {
+                        continue;
+                    }
+
+                    cs.Stats.Add(new ChartStat
+                    {
+                        Legend = library.Name,
+                        Count = latest.ItemCount,
+                        Size = latest.Size
+                    });
+                }
+
+                result.Add(cs);
+            }
+
+            return result;
+        }
+
         // Reads the DateCreated lower/upper bounds out of a Gridify filter, e.g. "DateCreated>=2026-11-01T00:00:00+02:00",
         // as days in the offset they were sent with, plus that offset (the lower bound's when both are given; UTC when none)
         private static (DateTime? Start, DateTime? End, TimeSpan Offset) GetDateCreatedRange(string? filter)
