@@ -768,6 +768,43 @@ namespace Jellystat_API_Core.Controllers
 
         }
 
+        [HttpDelete("DeleteServer", Name = "DeleteServer")]
+        [EvictOutputCache]
+        [PermissionAuthorize(PermissionTypes.Administrator)]
+        public async Task<ActionResult> DeleteServer(string ServerId)
+        {
+            if (!await context.Servers.AnyAsync(s => s.Id == ServerId))
+            {
+                return NotFound("Server not found");
+            }
+
+            if (await context.Servers.CountAsync() <= 1)
+            {
+                return BadRequest("The last server cannot be deleted");
+            }
+
+            string fallbackServerId = await context.Servers.Where(s => s.Id != ServerId).Select(s => s.Id).FirstAsync();
+
+            await using (var transaction = await context.Database.BeginTransactionAsync())
+            {
+                // Activity and Logs have no foreign key to Servers; everything else is removed by cascade
+                await context.Activity.Where(a => a.ServerId == ServerId).ExecuteDeleteAsync();
+                await context.Logs.Where(l => l.ServerId == ServerId).ExecuteDeleteAsync();
+
+                // Local users pointed at this server move to one that remains
+                await context.LocalUsers.Where(u => u.ServerId == ServerId)
+                    .ExecuteUpdateAsync(u => u.SetProperty(p => p.ServerId, fallbackServerId));
+
+                await context.Servers.Where(s => s.Id == ServerId).ExecuteDeleteAsync();
+
+                await transaction.CommitAsync();
+            }
+
+            await _apiInstanceManager.RemoveInstanceAsync(ServerId);
+
+            return Ok();
+        }
+
         [HttpGet("AllowRemoteAuth", Name = "AllowRemoteAuth")]
         [PermissionAuthorize(PermissionTypes.Administrator)]
         public async Task<ActionResult<bool>> ToggleAllowRemoteAuth(string ServerId)
