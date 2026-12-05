@@ -271,6 +271,28 @@ namespace Jellystat_API_Core.Classes.Tasks
 
                     await loggingService.AddMessageAsync(log, $"Excluded Users Table Exported Successfully");
 
+                    await ExportInBatchesAsync(
+                        sourceContext.UserData
+                            .AsNoTracking()
+                            .OrderBy(d => d.Id)
+                            .AsAsyncEnumerable(),
+                        backupContext.UserData,
+                        backupContext,
+                        data => new BackupUserData
+                        {
+                            Id = data.Id,
+                            LocalUserId = data.LocalUserId,
+                            UserId = data.UserId,
+                            Key = data.Key,
+                            Value = data.Value,
+                            Size = data.Size,
+                            Version = data.Version,
+                            UpdatedAt = data.UpdatedAt,
+                        },
+                        cancellationToken);
+
+                    await loggingService.AddMessageAsync(log, $"User Data Table Exported Successfully");
+
                     // Sorted on an expression so the database reads the table itself: a damaged primary key index can
                     // hide rows from an index scan, and can let the table hold two live copies of a row.
                     List<string> repeatedLogIds = [];

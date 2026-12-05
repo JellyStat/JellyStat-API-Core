@@ -21,6 +21,7 @@ namespace Jellystat_API_Core.Data
         public DbSet<BackupLibrarySizeHistory> LibrarySizeHistory => Set<BackupLibrarySizeHistory>();
         public DbSet<BackupExcludedUsers> ExcludedUsers => Set<BackupExcludedUsers>();
         public DbSet<BackupLogs> Logs => Set<BackupLogs>();
+        public DbSet<BackupUserData> UserData => Set<BackupUserData>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -96,6 +97,13 @@ namespace Jellystat_API_Core.Data
             {
                 entity.ToTable("Logs");
                 entity.HasKey(e => e.Id);
+            });
+
+            modelBuilder.Entity<BackupUserData>(entity =>
+            {
+                entity.ToTable("UserData");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedNever();
             });
         }
     }

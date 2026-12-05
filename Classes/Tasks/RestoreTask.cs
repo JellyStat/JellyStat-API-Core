@@ -1,5 +1,6 @@
 ﻿using Jellystat_API_Core.Attributes;
 using Jellystat_API_Core.Data;
+using Jellystat_API_Core.Data.BackupsSchema;
 using Jellystat_API_Core.Data.Schema;
 using Jellystat_API_Core.Enums;
 using Jellystat_API_Core.Extensions;
@@ -282,6 +283,16 @@ namespace Jellystat_API_Core.Classes.Tasks
                             }, cancellationToken);
 
                             await loggingService.AddMessageAsync(log, $"Library Size History Table Restored Successfully");
+                        }
+
+                        // Backups made before user data existed don't have this table
+                        bool hasUserData = await backupContext.Database
+                            .SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name = 'UserData'")
+                            .SingleAsync(cancellationToken) > 0;
+                        if (hasUserData)
+                        {
+                            await RestoreUserDataAsync(backupContext, sourceContext, cancellationToken);
+                            await loggingService.AddMessageAsync(log, $"User Data Table Restored Successfully");
                         }
 
                         await ImportInBatchesAsync(
@@ -616,6 +627,69 @@ namespace Jellystat_API_Core.Classes.Tasks
                 .ToArray();
 
             return await destinationSet.FindAsync(keyValues, cancellationToken);
+        }
+
+        /// <summary>
+        /// User data rows are matched on owner and key, not on Id: the Id is generated per database, so the same
+        /// key can have a different Id here than in the backup.
+        /// </summary>
+        private static async Task RestoreUserDataAsync(
+            BackupExportSqliteContext backupContext,
+            ApplicationDbContext destinationContext,
+            CancellationToken cancellationToken)
+        {
+            List<BackupUserData> batch = [];
+
+            await foreach (var row in backupContext.UserData.AsNoTracking().OrderBy(d => d.Id).AsAsyncEnumerable().WithCancellation(cancellationToken))
+            {
+                batch.Add(row);
+                if (batch.Count < ImportBatchSize) continue;
+
+                await UpsertUserDataBatchAsync(batch, destinationContext, cancellationToken);
+                batch.Clear();
+            }
+
+            if (batch.Count > 0)
+            {
+                await UpsertUserDataBatchAsync(batch, destinationContext, cancellationToken);
+            }
+        }
+
+        private static async Task UpsertUserDataBatchAsync(
+            List<BackupUserData> batch,
+            ApplicationDbContext destinationContext,
+            CancellationToken cancellationToken)
+        {
+            foreach (var row in batch)
+            {
+                UserData? existing = await destinationContext.UserData
+                    .Where(d => d.LocalUserId == row.LocalUserId && d.UserId == row.UserId && d.Key == row.Key)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (existing == null)
+                {
+                    destinationContext.UserData.Add(new UserData
+                    {
+                        LocalUserId = row.LocalUserId,
+                        UserId = row.UserId,
+                        Key = row.Key,
+                        Value = row.Value,
+                        Size = row.Size,
+                        Version = row.Version,
+                        UpdatedAt = row.UpdatedAt,
+                    });
+                    continue;
+                }
+
+                // A new version, so an ETag a client read before the restore no longer matches
+                existing.Value = row.Value;
+                existing.Size = row.Size;
+                existing.Version++;
+                existing.UpdatedAt = row.UpdatedAt;
+            }
+
+            await destinationContext.SaveChangesAsync(cancellationToken);
+            destinationContext.ChangeTracker.Clear();
         }
 
         private static T Deserialize<T>(string json)

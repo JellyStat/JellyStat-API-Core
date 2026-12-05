@@ -268,6 +268,9 @@ builder.Services.AddCors(options =>
                   .AllowAnyHeader()
                   .AllowAnyMethod();
         }
+
+        // Browsers hide response headers outside the CORS safelist; /UserData sends versions as ETags
+        policy.WithExposedHeaders("ETag");
     });
 });
 

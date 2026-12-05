@@ -766,6 +766,53 @@ namespace Jellystat_API_Core.Migrations
                     b.ToTable("Servers");
                 });
 
+            modelBuilder.Entity("Jellystat_API_Core.Data.Schema.UserData", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("LocalUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LocalUserId", "Key")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "Key")
+                        .IsUnique();
+
+                    b.ToTable("UserData", t =>
+                        {
+                            t.HasCheckConstraint("CK_UserData_OneOwner", "(\"LocalUserId\" IS NULL) <> (\"UserId\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Jellystat_API_Core.Data.Schema.UserLibraries", b =>
                 {
                     b.Property<string>("UserId")
@@ -1124,6 +1171,23 @@ namespace Jellystat_API_Core.Migrations
                     b.Navigation("Report");
 
                     b.Navigation("Server");
+                });
+
+            modelBuilder.Entity("Jellystat_API_Core.Data.Schema.UserData", b =>
+                {
+                    b.HasOne("Jellystat_API_Core.Data.Schema.LocalUsers", "LocalUser")
+                        .WithMany()
+                        .HasForeignKey("LocalUserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Jellystat_API_Core.Data.Schema.Users", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("LocalUser");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Jellystat_API_Core.Data.Schema.UserLibraries", b =>

@@ -43,6 +43,7 @@ namespace Jellystat_API_Core.Data
         public DbSet<Reports> Reports { get; set; }
         public DbSet<ReportSchedules> ReportSchedules { get; set; }
         public DbSet<Webhooks> Webhooks { get; set; }
+        public DbSet<UserData> UserData { get; set; }
 
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -424,6 +425,30 @@ namespace Jellystat_API_Core.Data
                 entity.HasOne(e => e.Server)
                       .WithMany()
                       .HasForeignKey(e => e.ServerId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<UserData>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Key).IsRequired().HasMaxLength(256);
+                entity.Property(e => e.Value).IsRequired().HasColumnType("jsonb");
+                entity.Property(e => e.Version).IsConcurrencyToken();
+
+                // Unique per owner; the other owner column is null, and nulls never clash in a unique index
+                entity.HasIndex(e => new { e.LocalUserId, e.Key }).IsUnique();
+                entity.HasIndex(e => new { e.UserId, e.Key }).IsUnique();
+                entity.ToTable(t => t.HasCheckConstraint("CK_UserData_OneOwner",
+                    "(\"LocalUserId\" IS NULL) <> (\"UserId\" IS NULL)"));
+
+                // Deleting a local user, or sync removing a media server user, removes their data
+                entity.HasOne(e => e.LocalUser)
+                      .WithMany()
+                      .HasForeignKey(e => e.LocalUserId)
+                      .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(e => e.User)
+                      .WithMany()
+                      .HasForeignKey(e => e.UserId)
                       .OnDelete(DeleteBehavior.Cascade);
             });
 
