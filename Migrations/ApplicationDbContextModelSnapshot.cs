@@ -74,6 +74,9 @@ namespace Jellystat_API_Core.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int?>("ItemType")
+                        .HasColumnType("integer");
+
                     b.Property<IList<BaseMediaStream>>("MediaStreams")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

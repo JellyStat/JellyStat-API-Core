@@ -1,4 +1,5 @@
-﻿using Jellystat_API_Core.Extensions;
+﻿using Jellystat_API_Core.Enums;
+using Jellystat_API_Core.Extensions;
 using Jellystat_API_Core.Models.API.Base;
 
 namespace Jellystat_API_Core.Data.Schema
@@ -27,6 +28,8 @@ namespace Jellystat_API_Core.Data.Schema
         public string? Container { get; set; }
         public string IpAddress { get; set; }
         public long RuntimeTicks { get; set; } = 0;
+        // Null for plays recorded before this was stored
+        public ItemTypes? ItemType { get; set; }
 
         public double CompletionPercentage
         {

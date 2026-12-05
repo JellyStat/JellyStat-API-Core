@@ -330,7 +330,8 @@ namespace Jellystat_API_Core.Classes.Tasks
                         TranscodingInfo = s.TranscodingInfo,
                         Container = s.Container,
                         IpAddress = s.IpAddress,
-                        RuntimeTicks = s.RuntimeTicks
+                        RuntimeTicks = s.RuntimeTicks,
+                        ItemType = s.ItemType
 
                     }));
 

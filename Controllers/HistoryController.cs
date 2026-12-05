@@ -78,6 +78,7 @@ namespace Jellystat_API_Core.Controllers
                                     Container = x.activity.Container,
                                     IpAddress = x.activity.IpAddress,
                                     RuntimeTicks = x.activity.RuntimeTicks,
+                                    ItemType = x.activity.ItemType,
                                     LibraryId = x.item.LibraryId,
                                     Item = x.item,
                                     PlayCount = visibleActivity.Count(a => a.ItemId == x.activity.ItemId && a.UserId == x.activity.UserId),
@@ -123,6 +124,7 @@ namespace Jellystat_API_Core.Controllers
                                         Container = h.Container,
                                         IpAddress = h.IpAddress,
                                         RuntimeTicks = h.RuntimeTicks,
+                                        ItemType = h.ItemType,
                                         Item = x.item,
                                         LibraryId = x.item.LibraryId,
                                         PlayCount = 1,
@@ -178,6 +180,7 @@ namespace Jellystat_API_Core.Controllers
                         Container = a.activity.Container,
                         IpAddress = a.activity.IpAddress,
                         RuntimeTicks = a.activity.RuntimeTicks,
+                        ItemType = a.activity.ItemType,
                         LibraryId = a.item.LibraryId,
                         Item = a.item,
                         PlayDuration = a.activity.Duration,
@@ -332,6 +335,8 @@ namespace Jellystat_API_Core.Controllers
 
             var unlinkedIds = context.Activity
            .Where(a => a.ServerId == ServerId)
+           // Live TV plays have no library item to link to
+           .Where(a => a.ItemType != ItemTypes.TvChannel)
            .Where(a => !context.Items.Any(i => i.Id == a.ItemId && i.ServerId == a.ServerId && !i.archived))
            .GroupBy(a => a.ItemId)
            .Select(g => g.Min(x => x.Id));
