@@ -295,6 +295,7 @@ namespace Jellystat_API_Core.Controllers
                 {
                     ClientName = group.Key,
                     PlayCount = group.Count(),
+                    PlayDuration = group.Sum(x => x.Duration),
                     LatestActivity = group.OrderByDescending(a => a.DateCreated).FirstOrDefault(),
                     LatestActivityDate = group.Select(a => (DateTime?)a.DateCreated).Max()
                 })
