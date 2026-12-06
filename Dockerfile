@@ -8,7 +8,9 @@ EXPOSE 8080
 EXPOSE 8081
 
 # This stage is used to build the service project
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# Runs on the build machine's own platform: the publish is framework-dependent and portable
+# (its runtimes/ folder holds the native libs for every arch), so multi-arch images don't need an emulated SDK
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["Jellystat-API-Core.csproj", "./"]
