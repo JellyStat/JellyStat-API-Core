@@ -59,6 +59,11 @@ namespace Jellystat_API_Core.Services.WebSocket
 
                 _webSocket.Options.KeepAliveInterval = _config.KeepAliveInterval;
 
+                if (!Global.RejectSelfSignedCertificates)
+                {
+                    _webSocket.Options.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+                }
+
                 _cancellationTokenSource?.Cancel();
                 _cancellationTokenSource = new CancellationTokenSource();
 

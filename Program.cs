@@ -58,6 +58,7 @@ bool AllowUnauthenticatedPasswordReset = builder.Configuration.GetValue<bool?>("
 // Same variable names as Jellystat v1 so existing deployments keep working
 string? geoLiteAccountId = builder.Configuration["JS_GEOLITE_ACCOUNT_ID"];
 string? geoLiteLicenseKey = builder.Configuration["JS_GEOLITE_LICENSE_KEY"];
+bool RejectSelfSignedCertificates = builder.Configuration.GetValue<bool?>("REJECT_SELF_SIGNED_CERTIFICATES") ?? Global.RejectSelfSignedCertificates;
 
 
 var jwtKey = builder.Configuration["JWT_KEY"];
@@ -91,6 +92,12 @@ if (AllowUnauthenticatedPasswordReset)
     // Recovery mode for a locked-out admin. While on, anyone who can reach the API and knows a local user's id
     // can change that user's username and password, so make sure it doesn't get left on by accident.
     Console.WriteLine("WARNING: ALLOW_UNAUTHENTICATED_PASSWORD_RESET is enabled. Anyone who can reach Jellystat can reset local user passwords. Turn it off and restart as soon as you have recovered access.");
+}
+
+Global.RejectSelfSignedCertificates = RejectSelfSignedCertificates;
+if (!RejectSelfSignedCertificates)
+{
+    Console.WriteLine("WARNING: REJECT_SELF_SIGNED_CERTIFICATES is false. Certificate errors from the media server are ignored.");
 }
 
 Global.GeoLiteAccountId = geoLiteAccountId;

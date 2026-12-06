@@ -26,6 +26,7 @@ The API won't start without these:
 - `REPORTS_MAX_ROWS`: row cap for report queries (default: `10000`)
 - `UI_URI`: allowed CORS origin. Ignored in development, where any origin is allowed.
 - `ALLOW_UNAUTHENTICATED_PASSWORD_RESET`: recovery mode for a locked-out admin. Leave it off.
+- `REJECT_SELF_SIGNED_CERTIFICATES`: set to `false` to connect to a media server that uses a self-signed certificate (default `true`)
 - `JS_GEOLITE_ACCOUNT_ID`, `JS_GEOLITE_LICENSE_KEY`: MaxMind GeoLite credentials for IP geolocation
 
 ## Commands

@@ -43,6 +43,8 @@ namespace Jellystat_API_Core
         /// </summary>
         public static volatile bool HasLocalUsers = false;
         public static bool AllowUnauthenticatedPasswordReset = false;
+        /// <summary>Set from REJECT_SELF_SIGNED_CERTIFICATES. When false, certificate errors from the media server are ignored.</summary>
+        public static bool RejectSelfSignedCertificates = true;
 
         /// <summary>MaxMind GeoLite web service credentials (JS_GEOLITE_ACCOUNT_ID / JS_GEOLITE_LICENSE_KEY). IP lookup is disabled when either is missing.</summary>
         public static string? GeoLiteAccountId { get; set; }

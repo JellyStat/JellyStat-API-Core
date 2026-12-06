@@ -120,7 +120,7 @@ namespace Jellystat_API_Core.Classes.API
             this.excludedLibraries = excludedLibraries;
             Version = "1.0.0";
             UserAgent = Global.UserAgent;
-            httpClient = new HttpClient
+            httpClient = new HttpClient(MediaServerHttp.CreateHandler())
             {
                 BaseAddress = new Uri(config.URL),
                 DefaultRequestHeaders =
@@ -157,7 +157,7 @@ namespace Jellystat_API_Core.Classes.API
             this.excludedLibraries = new List<Data.Schema.ExcludedLibraries>();
             Version = "1.0.0";
             UserAgent = Global.UserAgent;
-            httpClient = new HttpClient
+            httpClient = new HttpClient(MediaServerHttp.CreateHandler())
             {
                 BaseAddress = new Uri(config.URL),
                 DefaultRequestHeaders =
@@ -357,7 +357,7 @@ namespace Jellystat_API_Core.Classes.API
 
                 var authHeader = $"MediaBrowser Client=\"{UserAgent}\", Device=\"JellystatAPI\", DeviceId=\"{Guid.NewGuid()}\", Version=\"{Version}\"";
 
-                HttpClient _httpClient = new HttpClient
+                HttpClient _httpClient = new HttpClient(MediaServerHttp.CreateHandler())
                 {
                     BaseAddress = new Uri(config.URL),
                     DefaultRequestHeaders =
