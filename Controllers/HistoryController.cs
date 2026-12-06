@@ -346,6 +346,21 @@ namespace Jellystat_API_Core.Controllers
                 .Gridify(query);
         }
 
+        [HttpDelete("UnlinkedActivity", Name = "DeleteUnlinkedActivity")]
+        [EvictOutputCache]
+        [PermissionAuthorize(PermissionTypes.Administrator)]
+        public async Task<ActionResult<int>> DeleteUnlinkedActivityAsync(string ServerId, [FromBody] List<string> itemIds)
+        {
+            // Deletes every play of the given items, but only while they are still unlinked
+            int deleted = await context.Activity
+                .Where(a => a.ServerId == ServerId && itemIds.Contains(a.ItemId))
+                .Where(a => a.ItemType != ItemTypes.TvChannel)
+                .Where(a => !context.Items.Any(i => i.Id == a.ItemId && i.ServerId == a.ServerId && !i.archived))
+                .ExecuteDeleteAsync();
+
+            return Ok(deleted);
+        }
+
         [HttpPost("MigrateActivity", Name = "MigrateActivity")]
         [EvictOutputCache]
         [PermissionAuthorize(PermissionTypes.Administrator)]
