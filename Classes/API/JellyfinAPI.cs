@@ -122,7 +122,7 @@ namespace Jellystat_API_Core.Classes.API
             UserAgent = Global.UserAgent;
             httpClient = new HttpClient(MediaServerHttp.CreateHandler())
             {
-                BaseAddress = MediaServerHttp.BaseAddress(config.URL),
+                BaseAddress = new Uri(config.URL),
                 DefaultRequestHeaders =
                 {
                     { "Authorization", String.Concat("MediaBrowser Token=","\"",this.config.APIKey,"\"") },
@@ -159,7 +159,7 @@ namespace Jellystat_API_Core.Classes.API
             UserAgent = Global.UserAgent;
             httpClient = new HttpClient(MediaServerHttp.CreateHandler())
             {
-                BaseAddress = MediaServerHttp.BaseAddress(config.URL),
+                BaseAddress = new Uri(config.URL),
                 DefaultRequestHeaders =
                 {
                     { "Authorization", String.Concat("MediaBrowser Token=","\"",this.config.APIKey,"\"") },
@@ -172,7 +172,7 @@ namespace Jellystat_API_Core.Classes.API
 
         public async Task<IList<BaseUser>> GetUsers()
         {
-            var response = await httpClient.GetAsync("Users");
+            var response = await httpClient.GetAsync("/Users");
             response.EnsureSuccessStatusCode();
 
             var responseWrapper = await response.Content.ReadAsJsonAsync<IList<User>>();
@@ -222,7 +222,7 @@ namespace Jellystat_API_Core.Classes.API
             queryParams.AddRange(CommonItemQueryParams);
 
             var queryString = string.Join("&", queryParams);
-            var response = await httpClient.GetAsync($"Items?{queryString}");
+            var response = await httpClient.GetAsync($"/Items?{queryString}");
             response.EnsureSuccessStatusCode();
 
             var responseWrapper = await response.Content.ReadAsJsonAsync<PaginatedResponse<Item>>();
@@ -247,7 +247,7 @@ namespace Jellystat_API_Core.Classes.API
             }
 
             var queryString = string.Join("&", queryParams);
-            var response = await httpClient.GetAsync($"Items?{queryString}");
+            var response = await httpClient.GetAsync($"/Items?{queryString}");
             response.EnsureSuccessStatusCode();
 
             var responseWrapper = await response.Content.ReadAsJsonAsync<PaginatedResponse<Item>>();
@@ -257,7 +257,7 @@ namespace Jellystat_API_Core.Classes.API
 
         public async Task<IList<BaseLibrary>> GetLibraries()
         {
-            var response = await httpClient.GetAsync("Library/MediaFolders?isHidden=false");
+            var response = await httpClient.GetAsync("/Library/MediaFolders?isHidden=false");
             response.EnsureSuccessStatusCode();
 
             var responseWrapper = await response.Content.ReadAsJsonAsync<PaginatedResponse<Library>>();
@@ -267,7 +267,7 @@ namespace Jellystat_API_Core.Classes.API
 
         public async Task<BaseSystemInfo> GetSystemInfo()
         {
-            var response = await httpClient.GetAsync("System/Info");
+            var response = await httpClient.GetAsync("/System/Info");
             response.EnsureSuccessStatusCode();
 
             var systemInfo = await response.Content.ReadAsJsonAsync<SystemInfo>();
@@ -276,7 +276,7 @@ namespace Jellystat_API_Core.Classes.API
 
         public async Task<IList<BasePlugin>> GetInstalledPlugins()
         {
-            var response = await httpClient.GetAsync("Plugins");
+            var response = await httpClient.GetAsync("/Plugins");
             response.EnsureSuccessStatusCode();
 
             var plugins = await response.Content.ReadAsJsonAsync<IList<Plugin>>();
@@ -287,7 +287,7 @@ namespace Jellystat_API_Core.Classes.API
         {
             string body = JsonConvert.SerializeObject(new { CustomQueryString = query, ReplaceUserId = false });
             using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
-            using var response = await httpClient.PostAsync("user_usage_stats/submit_custom_query", content, cancellationToken);
+            using var response = await httpClient.PostAsync("/user_usage_stats/submit_custom_query", content, cancellationToken);
 
             // The route only exists when the Playback Reporting plugin is installed on the Jellyfin server
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
@@ -359,7 +359,7 @@ namespace Jellystat_API_Core.Classes.API
 
                 HttpClient _httpClient = new HttpClient(MediaServerHttp.CreateHandler())
                 {
-                    BaseAddress = MediaServerHttp.BaseAddress(config.URL),
+                    BaseAddress = new Uri(config.URL),
                     DefaultRequestHeaders =
                 {
                     { "Authorization", authHeader },
@@ -368,7 +368,7 @@ namespace Jellystat_API_Core.Classes.API
                 };
                 var content = new StringContent(JsonConvert.SerializeObject(authRequest), System.Text.Encoding.UTF8, "application/json");
 
-                var response = await _httpClient.PostAsync("Users/AuthenticateByName", content);
+                var response = await _httpClient.PostAsync("/Users/AuthenticateByName", content);
                 if (response.IsSuccessStatusCode)
                 {
                     return true;
@@ -404,21 +404,21 @@ namespace Jellystat_API_Core.Classes.API
             {
                 icon = Uri.EscapeDataString(icon.ToLowerInvariant());
             }
-            return await httpClient.GetAsync($"web/assets/img/devices/{icon}");
+            return await httpClient.GetAsync($"/web/assets/img/devices/{icon}");
         }
         public async Task<HttpResponseMessage> GetBackdropImage(string Id, int Width = 800, int Quality = 100, int Blur = 0)
         {
-            return await httpClient.GetAsync($"Items/{Uri.EscapeDataString(Id)}/Images/Backdrop?fillWidth={Width}&quality={Quality}&blur={Blur}");
+            return await httpClient.GetAsync($"/Items/{Uri.EscapeDataString(Id)}/Images/Backdrop?fillWidth={Width}&quality={Quality}&blur={Blur}");
         }
 
         public async Task<HttpResponseMessage> GetItemImage(string Id, int Width = 800, int Quality = 100, int Blur = 0)
         {
-            return await httpClient.GetAsync($"Items/{Uri.EscapeDataString(Id)}/Images/Primary?fillWidth={Width}&quality={Quality}&blur={Blur}");
+            return await httpClient.GetAsync($"/Items/{Uri.EscapeDataString(Id)}/Images/Primary?fillWidth={Width}&quality={Quality}&blur={Blur}");
         }
 
         public async Task<HttpResponseMessage> GetUserImage(string Id, int Width = 800, int Quality = 100, int Blur = 0)
         {
-            return await httpClient.GetAsync($"Users/{Uri.EscapeDataString(Id)}/Images/Primary?fillWidth={Width}&quality={Quality}&blur={Blur}");
+            return await httpClient.GetAsync($"/Users/{Uri.EscapeDataString(Id)}/Images/Primary?fillWidth={Width}&quality={Quality}&blur={Blur}");
         }
     }
 }
