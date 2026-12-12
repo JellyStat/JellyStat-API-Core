@@ -1,0 +1,95 @@
+name: Docker (develop)
+
+# Builds and publishes only the Docker image for the develop branch, tagged :develop.
+# No Windows installer and no release.json update (those stay on main).
+on:
+  push:
+    branches: [ "develop" ]
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  # github.repository as <account>/<repo>
+  IMAGE_NAME: ${{ github.repository }}
+  DOCKERHUB_IMAGE: cyfershepard/jellystat-api-core
+
+jobs:
+  build-api:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      # This is used to complete the identity challenge with sigstore/fulcio
+      id-token: write
+
+    steps:
+      - name: Checkout API repository
+        uses: actions/checkout@v4
+
+      # Fetch the latest versioned release artifact from the UI repo
+      - name: Download Latest Versioned UI Asset
+        run: |
+          set -euo pipefail
+          mkdir -p wwwroot
+          LATEST_TAG=$(gh api repos/jellystat/jellystat-ui/releases/latest --jq '.tag_name')
+          if [ -z "$LATEST_TAG" ]; then
+            echo "Error: No releases found in jellystat/jellystat-ui!"
+            exit 1
+          fi
+          echo "Found latest UI release tag: $LATEST_TAG"
+          gh release download "$LATEST_TAG" -R jellystat/jellystat-ui -p "${LATEST_TAG}.zip"
+          unzip "${LATEST_TAG}.zip" -d wwwroot
+          rm "${LATEST_TAG}.zip"
+        env:
+          GH_TOKEN: ${{ secrets.JELLYSTAT_UI_TOKEN }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3.5.0
+
+      # Emulates arm64 for the final stage's apt-get/chmod (the .NET build itself runs natively)
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3.0.0
+
+      - name: Log into registry ${{ env.REGISTRY }}
+        uses: docker/login-action@v3.0.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log into Docker Hub
+        uses: docker/login-action@v3.0.0
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5.0.0
+        with:
+          images: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+            docker.io/${{ env.DOCKERHUB_IMAGE }}
+          tags: |
+            type=raw,value=develop
+
+      - name: Build and push Docker image
+        id: build-and-push
+        uses: docker/build-push-action@v5.0.0
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Sign the published Docker image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.build-and-push.outputs.digest }}
+        run: echo "${TAGS}" | xargs -I {} cosign sign --yes {}@${DIGEST}
