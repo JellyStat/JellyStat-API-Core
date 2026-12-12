@@ -55,7 +55,7 @@ namespace Jellystat_API_Core.Controllers
             {
                 return Unauthorized();
             }
-            ServerManagerHelper serverHelper = new ServerManagerHelper();
+            ServerManagerHelper serverHelper = new ServerManagerHelper(_logger);
 
             if (Uri.TryCreate(server.URL, UriKind.Absolute, out Uri? uri))
             {
