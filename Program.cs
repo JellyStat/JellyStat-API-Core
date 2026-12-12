@@ -411,6 +411,19 @@ app.UseNextjsStaticHosting();
 
 app.MapControllers();
 
+// Stop the activity monitors on shutdown so plays in progress are saved instead of lost
+app.Lifetime.ApplicationStopping.Register(() =>
+{
+    try
+    {
+        app.Services.GetRequiredService<IAPIInstanceManager>().ClearAsync().GetAwaiter().GetResult();
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "Failed to save plays in progress on shutdown.");
+    }
+});
+
 //app.MapFallbackToFile("index.html");
 
 app.Run();

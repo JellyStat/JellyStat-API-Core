@@ -11,7 +11,12 @@ namespace Jellystat_API_Core.Helpers
 {
     public class ServerManagerHelper
     {
-        public ServerManagerHelper() { }
+        private readonly ILogger? _logger;
+
+        public ServerManagerHelper(ILogger? logger = null)
+        {
+            _logger = logger;
+        }
         public async Task<Server?> UpdateConfig(Server server, ApplicationDbContext context)
         {
             try
@@ -45,6 +50,7 @@ namespace Jellystat_API_Core.Helpers
             catch (Exception ex)
             {
                 Debug.WriteLine($"Error updating server config: {ex.Message}");
+                _logger?.LogError(ex, "Error updating server config for server {ServerId} ({Url})", server.Id, server.URL);
                 return null;
             }
         }
@@ -74,6 +80,7 @@ namespace Jellystat_API_Core.Helpers
             catch (Exception ex)
             {
                 Debug.WriteLine($"Error testing server connection: {ex.Message}");
+                _logger?.LogError(ex, "Error testing server connection to {Url}", URL);
                 return null;
             }
         }

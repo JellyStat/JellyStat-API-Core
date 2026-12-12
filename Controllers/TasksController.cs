@@ -21,12 +21,14 @@ namespace Jellystat_API_Core.Controllers
         private readonly ApplicationDbContext context;
         private readonly IAPIInstanceManager _apiInstanceManager;
         private readonly ITaskSchedulerService _taskSchedulerService;
+        private readonly ILogger<TasksController> _logger;
 
-        public TasksController(ApplicationDbContext context, IAPIInstanceManager apiIntanceManager, ITaskSchedulerService taskSchedulerService)
+        public TasksController(ApplicationDbContext context, IAPIInstanceManager apiIntanceManager, ITaskSchedulerService taskSchedulerService, ILogger<TasksController> logger)
         {
             this.context = context;
             _apiInstanceManager = apiIntanceManager;
             _taskSchedulerService = taskSchedulerService;
+            _logger = logger;
         }
 
 
@@ -197,13 +199,36 @@ namespace Jellystat_API_Core.Controllers
                 return BadRequest("Only .bac, .json, and .jsonl files are allowed");
             }
 
-            Directory.CreateDirectory(Global.BackupDirectory);
-
             string fileName = Path.GetFileName(file.FileName);
             string backupFilePath = Path.Combine(Global.BackupDirectory, fileName);
 
-            await using FileStream stream = System.IO.File.Create(backupFilePath);
-            await file.CopyToAsync(stream);
+            bool fileCreated = false;
+            try
+            {
+                Directory.CreateDirectory(Global.BackupDirectory);
+
+                await using FileStream stream = System.IO.File.Create(backupFilePath);
+                fileCreated = true;
+                await file.CopyToAsync(stream);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                string message = $"Backup upload failed because '{Global.BackupDirectory}' is not writable by Jellystat. If you mount it as a volume, make sure it is owned by the user the container runs as.";
+                _logger.LogError(ex, message);
+                return StatusCode(StatusCodes.Status500InternalServerError, message);
+            }
+            catch (IOException ex)
+            {
+                // Don't leave a partial backup behind for someone to restore
+                if (fileCreated)
+                {
+                    try { System.IO.File.Delete(backupFilePath); } catch { }
+                }
+
+                string message = $"Backup upload failed while writing '{backupFilePath}': {ex.Message}";
+                _logger.LogError(ex, message);
+                return StatusCode(StatusCodes.Status500InternalServerError, message);
+            }
 
             return Ok(new { fileName, filePath = backupFilePath });
         }
