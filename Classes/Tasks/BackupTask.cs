@@ -376,7 +376,15 @@ namespace Jellystat_API_Core.Classes.Tasks
                 {
                     // Report before cleaning up, so nothing that goes wrong below can hide why the backup failed
                     // EF's update errors only say "see the inner exception"; the database's reason is the useful part
-                    string reason = ex.GetBaseException().Message;
+                    Exception baseException = ex.GetBaseException();
+                    string reason = baseException.Message;
+
+                    // SQLite error 14 (SQLITE_CANTOPEN) here almost always means the backup file couldn't be created
+                    if (baseException is UnauthorizedAccessException || baseException is SqliteException { SqliteErrorCode: 14 })
+                    {
+                        reason = $"could not create the backup file in '{Global.BackupDirectory}'. Make sure the folder is writable by the user the container runs as. ({reason})";
+                    }
+
                     Console.WriteLine($"Error during backup: {reason}");
                     await loggingService.AddMessageAsync(log, $"Error during backup: {reason}");
                     await RemoveFailedBackupAsync(backupFilePath, loggingService, log);
