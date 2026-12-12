@@ -59,7 +59,7 @@ namespace Jellystat_API_Core.Controllers
 
             if (Uri.TryCreate(server.URL, UriKind.Absolute, out Uri? uri))
             {
-                server.URL = uri.GetLeftPart(UriPartial.Authority);
+                server.URL = MediaServerHttp.ServerUrl(uri);
             }
             else
             {
@@ -70,7 +70,7 @@ namespace Jellystat_API_Core.Controllers
             {
                 if (Uri.TryCreate(server.ExternalURL, UriKind.Absolute, out Uri? uriExt))
                 {
-                    server.ExternalURL = uriExt.GetLeftPart(UriPartial.Authority);
+                    server.ExternalURL = MediaServerHttp.ServerUrl(uriExt);
                 }
                 else
                 {
