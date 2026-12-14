@@ -411,6 +411,13 @@ app.UseNextjsStaticHosting();
 
 app.MapControllers();
 
+// For Docker healthchecks and monitoring tools
+app.MapGet("/health", async (ApplicationDbContext db, CancellationToken cancellationToken) =>
+    await db.Database.CanConnectAsync(cancellationToken)
+        ? Results.Ok(new { status = "ok" })
+        : Results.Json(new { status = "database unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable))
+    .AllowAnonymous();
+
 // Stop the activity monitors on shutdown so plays in progress are saved instead of lost
 app.Lifetime.ApplicationStopping.Register(() =>
 {

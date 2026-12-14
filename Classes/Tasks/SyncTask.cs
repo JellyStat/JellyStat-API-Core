@@ -5,6 +5,7 @@ using Jellystat_API_Core.Data;
 using Jellystat_API_Core.Data.Schema;
 using Jellystat_API_Core.Enums;
 using Jellystat_API_Core.Extensions;
+using Jellystat_API_Core.Helpers;
 using Jellystat_API_Core.Models.API.Base;
 using Jellystat_API_Core.Services.TaskLogging;
 using Jellystat_API_Core.Services.Webhooks;
@@ -647,6 +648,12 @@ namespace Jellystat_API_Core.Classes.Tasks
                                 : a.SeriesName), cancellationToken);
 
                     await loggingService.AddMessageAsync(log, $"Updated {activityUpdatedCount} activity records with new item names for server {api.config.Name}");
+
+                    int filledCount = await ActivityItemDetails.FillMissingAsync(context, cancellationToken);
+                    if (filledCount > 0)
+                    {
+                        await loggingService.AddMessageAsync(log, $"Added missing runtime and item type to {filledCount} activity records");
+                    }
 
                     await transaction.CommitAsync(cancellationToken);
 

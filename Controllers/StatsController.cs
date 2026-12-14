@@ -363,6 +363,37 @@ namespace Jellystat_API_Core.Controllers
                 .Gridify(query);
         }
 
+        [HttpGet("TranscodeReasonStats", Name = "TranscodeReasonStats")]
+        [DefaultGridifyOrder(nameof(TranscodesWithStats.PlayCount), true)]
+        [DefaultGridifyPageSize(5)]
+        public async Task<Paging<TranscodesWithStats>> GetTranscodeReasonStats([FromQuery] GridifyQuery query, string? ServerId, int days = 30, CancellationToken cancellationToken = default)
+        {
+            // Non-admins (remote Jellyfin logins) only see their own plays
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
+
+            if (!HttpContext.User.IsAdministrator() || ServerId == null)
+            {
+                ServerId = HttpContext.User.GetServerId();
+            }
+
+            DateTime cutoffDate = days == 0
+                    ? DateTime.MinValue
+                    : DateTime.UtcNow.AddDays(-days);
+
+            var transcodingInfos = await visibleActivity
+                .Where(activity => activity.DateCreated >= cutoffDate && activity.ServerId == ServerId && activity.TranscodingInfo != null)
+                .Select(activity => activity.TranscodingInfo)
+                .ToListAsync(cancellationToken);
+
+            // The reasons are an array inside a jsonb column, so they are counted here. A play can have several.
+            return transcodingInfos
+                .SelectMany(info => (info?.TranscodeReasons ?? []).Distinct())
+                .GroupBy(reason => reason)
+                .Select(group => new TranscodesWithStats { Name = group.Key, PlayCount = group.Count() })
+                .AsQueryable()
+                .Gridify(query);
+        }
+
         [HttpGet("StatTrends", Name = "StatTrends")]
         [DefaultGridifyPageSize(200)]
         public List<ChartStats> GetStatsByDay([FromQuery] GridifyQuery query, string? ServerId, StatMetric metric = StatMetric.Date)
