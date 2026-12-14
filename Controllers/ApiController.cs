@@ -95,12 +95,12 @@ namespace Jellystat_API_Core.Controllers
                 server.APIKey = editingServer.APIKey;
             }
 
-            BaseSystemInfo? systemInfo = await serverHelper.GetSystemInfo(server.Type, server.URL, server.APIKey);
+            var (systemInfo, connectionError) = await serverHelper.GetSystemInfo(server.Type, server.URL, server.APIKey);
 
             if (systemInfo == null)
             {
 
-                return BadRequest("Could not connect to server with the provided information");
+                return BadRequest(connectionError);
             }
 
             if (editingServer != null && systemInfo.Id != editingServer.Id)
