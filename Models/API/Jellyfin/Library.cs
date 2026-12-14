@@ -16,7 +16,8 @@ namespace Jellystat_API_Core.Models.API.Jellyfin
             "musicvideos" => LibraryTypes.MusicVideos,
             "books" => LibraryTypes.Books,
             "boxsets" => LibraryTypes.BoxSets,
-            "mixed" => LibraryTypes.Mixed,
+            // Jellyfin sends no CollectionType at all for a mixed content library
+            "mixed" or null => LibraryTypes.Mixed,
             _ => LibraryTypes.Unknown
         };
 
