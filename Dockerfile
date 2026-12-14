@@ -32,9 +32,9 @@ COPY --from=publish --chown=$APP_UID:$APP_UID /app/publish .
 
 # Ensure the parent /app directory, the wwwroot directory, and all files have the expected ownership
 USER root
-# Fonts for server-side report rendering (PNG/PDF); the base image has none
+# Fonts for server-side report rendering (PNG/PDF), and the GSSAPI library Npgsql looks for when it connects; the base image has neither
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libfontconfig1 fonts-dejavu-core \
+    && apt-get install -y --no-install-recommends libfontconfig1 fonts-dejavu-core libgssapi-krb5-2 \
     && rm -rf /var/lib/apt/lists/*
 COPY entrypoint.sh /app/entrypoint.sh
 # a+rwX so the folders are also usable when the container is started with a custom `user:`
