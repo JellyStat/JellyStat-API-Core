@@ -285,7 +285,7 @@ namespace Jellystat_API_Core.Classes.Tasks
                     Name = row.ItemName ?? row.ItemId,
                     Duration = row.PlayDuration,
                     PlayMethod = row.PlayMethod,
-                    DirectPlay = row.PlayMethod == "DirectPlay",
+                    DirectPlay = row.PlayMethod == "DirectPlay" || row.PlayMethod == "DirectStream",
                     MediaStreams = [],
                     TranscodingInfo = null,
                     Imported = true,

@@ -1,6 +1,6 @@
-﻿using System.Runtime.Serialization;
-using Jellystat_API_Core.Models.API.Base;
+﻿using Jellystat_API_Core.Models.API.Base;
 using Newtonsoft.Json;
+using System.Runtime.Serialization;
 
 namespace Jellystat_API_Core.Models.API.Jellyfin
 {
@@ -43,7 +43,14 @@ namespace Jellystat_API_Core.Models.API.Jellyfin
 
         public override bool IsDirectPlay
         {
-            get => PlayState?.PlayMethod == "DirectPlay";
+            get
+            {
+                if (TranscodingInfo == null) return PlayMethod != "Transcode";
+
+                // Audio-only items have no video codec
+                bool videoCopied = TranscodingInfo.IsVideoDirect || string.IsNullOrEmpty(TranscodingInfo.VideoCodec);
+                return videoCopied && TranscodingInfo.IsAudioDirect;
+            }
             set
             {
                 PlayState ??= new PlayState();

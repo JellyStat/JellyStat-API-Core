@@ -29,6 +29,17 @@ namespace Jellystat_API_Core.Models.Jellystat.V1
 
 
 
+        // Same rule as live sessions (SessionItem.IsDirectPlay)
+        private bool IsDirectPlay()
+        {
+            // No transcoding info means the server wasn't transcoding, so go by the client's play method (a missing one counts as a transcode)
+            if (TranscodingInfo == null) return PlayMethod == "DirectPlay" || PlayMethod == "DirectStream";
+
+            // Direct only if every stream was copied (a remux). Audio-only items have no video codec
+            bool videoCopied = TranscodingInfo.IsVideoDirect || string.IsNullOrEmpty(TranscodingInfo.VideoCodec);
+            return videoCopied && TranscodingInfo.IsAudioDirect;
+        }
+
         public Activity ConvertData()
         {
             return new Activity
@@ -46,7 +57,7 @@ namespace Jellystat_API_Core.Models.Jellystat.V1
                 SeriesId = EpisodeId != null ? NowPlayingItemId : null,
                 SeasonId = SeasonId,
                 Duration = long.TryParse(PlaybackDuration, out var duration) ? duration : 0,
-                DirectPlay = PlayMethod == "DirectPlay" || PlayMethod == "DirectStream",
+                DirectPlay = IsDirectPlay(),
                 MediaStreams = MediaStreams?.Select(ms => ms.ConvertData()).ToList() ?? [],
                 TranscodingInfo = TranscodingInfo?.ConvertData(),
                 Imported = Imported,
