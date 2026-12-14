@@ -25,6 +25,8 @@ Each push to `main` builds `ghcr.io/jellystat/jellystat-api-core`. The build dow
 
 See the [contributing guide](https://github.com/JellyStat/.github/blob/main/CONTRIBUTING.md).
 
+All pull requests must be based on the `develop` branch: create your fork's feature branch from `develop`, and open the PR against `develop`. Pull requests that target `main` will not be accepted.
+
 ## Licence
 
 [GNU General Public License v3.0](LICENSE)
