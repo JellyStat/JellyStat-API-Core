@@ -6,6 +6,7 @@ using Jellystat_API_Core.Models.API.Base;
 using Jellystat_API_Core.Models.Jellystat;
 using Microsoft.EntityFrameworkCore;
 using System.Diagnostics;
+using System.Net;
 
 namespace Jellystat_API_Core.Helpers
 {
@@ -55,7 +56,7 @@ namespace Jellystat_API_Core.Helpers
             }
         }
 
-        public async Task<BaseSystemInfo?> GetSystemInfo(ServerTypes Type, string URL, string APIKey)
+        public async Task<(BaseSystemInfo? Info, string? Error)> GetSystemInfo(ServerTypes Type, string URL, string APIKey)
         {
             try
             {
@@ -75,15 +76,26 @@ namespace Jellystat_API_Core.Helpers
 
                 }
 
-                return info;
+                return (info, info == null ? ConnectionFailed : null);
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"Error testing server connection: {ex.Message}");
                 _logger?.LogError(ex, "Error testing server connection to {Url}", URL);
-                return null;
+                return (null, DescribeConnectionError(ex));
             }
         }
+
+        private const string ConnectionFailed = "Could not connect to server with the provided information";
+
+        private static string DescribeConnectionError(Exception ex) => ex switch
+        {
+            HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } => "The server rejected the API key",
+            HttpRequestException { StatusCode: HttpStatusCode status } => $"The server responded with HTTP {(int)status}, check the URL",
+            HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => "Secure connection failed, check the server certificate",
+            HttpRequestException or TaskCanceledException => "Could not reach the server, check the URL",
+            _ => ConnectionFailed
+        };
 
         public async Task<bool> UpdateTasksInDatabase(string ServerId, TaskSettings[] taskSettings, ApplicationDbContext context)
         {
