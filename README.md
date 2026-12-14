@@ -19,7 +19,7 @@ The .NET backend for [Jellystat](https://github.com/JellyStat/Jellystat). It tal
 
 ## Docker image
 
-Each push to `main` builds `ghcr.io/jellystat/jellystat-api-core`. The build downloads the latest [Jellystat-UI](https://github.com/JellyStat/Jellystat-UI) release into `wwwroot`, so the image serves both the API and the UI.
+Each published release (a `v*.*.*` tag) builds `ghcr.io/jellystat/jellystat-api-core`. The build downloads the latest [Jellystat-UI](https://github.com/JellyStat/Jellystat-UI) release into `wwwroot`, so the image serves both the API and the UI.
 
 ## Contributing
 
