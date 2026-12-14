@@ -4,6 +4,7 @@ using Jellystat_API_Core.Data.BackupsSchema;
 using Jellystat_API_Core.Data.Schema;
 using Jellystat_API_Core.Enums;
 using Jellystat_API_Core.Extensions;
+using Jellystat_API_Core.Helpers;
 using Jellystat_API_Core.Models.API.Base;
 using Jellystat_API_Core.Models.Jellystat.V1;
 using Jellystat_API_Core.Services.TaskLogging;
@@ -452,6 +453,8 @@ namespace Jellystat_API_Core.Classes.Tasks
 
             await loggingService.AddMessageAsync(log, $"Restored {mappedActivity.Count} row(s) from jf_playback_activity");
 
+            await ActivityItemDetails.FillMissingAsync(sourceContext, cancellationToken);
+
 
         }
 
@@ -548,6 +551,8 @@ namespace Jellystat_API_Core.Classes.Tasks
 
             await FlushBatchAsync();
             await loggingService.AddMessageAsync(log, $"Restored {restoredRows} row(s) from jf_playback_activity");
+
+            await ActivityItemDetails.FillMissingAsync(sourceContext, cancellationToken);
 
             if (skippedRows > 0)
             {
