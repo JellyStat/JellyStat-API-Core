@@ -394,6 +394,51 @@ namespace Jellystat_API_Core.Controllers
                 .Gridify(query);
         }
 
+        [HttpGet("TranscodeDeviceStats", Name = "TranscodeDeviceStats")]
+        [DefaultGridifyOrder(nameof(TranscodesWithStats.PlayCount), true)]
+        [DefaultGridifyPageSize(5)]
+        public async Task<Paging<TranscodesWithStats>> GetTranscodeDeviceStats([FromQuery] GridifyQuery query, string? ServerId, int days = 30, CancellationToken cancellationToken = default)
+        {
+            // Non-admins (remote Jellyfin logins) only see their own plays
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
+
+            if (!HttpContext.User.IsAdministrator() || ServerId == null)
+            {
+                ServerId = HttpContext.User.GetServerId();
+            }
+
+            DateTime cutoffDate = days == 0
+                    ? DateTime.MinValue
+                    : DateTime.UtcNow.AddDays(-days);
+
+            // DirectPlay is false as soon as one stream was transcoded, the same rule the activity list uses
+            var devices = await visibleActivity
+                .Where(activity => activity.DateCreated >= cutoffDate && activity.ServerId == ServerId && !activity.DirectPlay)
+                .GroupBy(activity => new { activity.Client, activity.Device })
+                .Select(group => new
+                {
+                    group.Key.Client,
+                    group.Key.Device,
+                    PlayCount = group.Count()
+                })
+                .ToListAsync(cancellationToken);
+
+            return devices
+                .Select(device => new TranscodesWithStats
+                {
+                    Name = DeviceLabel(device.Client, device.Device),
+                    PlayCount = device.PlayCount
+                })
+                .AsQueryable()
+                .Gridify(query);
+        }
+
+        private static string DeviceLabel(string? client, string? device)
+        {
+            var label = string.Join(" - ", new[] { client, device }.Where(part => !string.IsNullOrWhiteSpace(part)));
+            return label.Length > 0 ? label : "Unknown";
+        }
+
         [HttpGet("StatTrends", Name = "StatTrends")]
         [DefaultGridifyPageSize(200)]
         public List<ChartStats> GetStatsByDay([FromQuery] GridifyQuery query, string? ServerId, StatMetric metric = StatMetric.Date)
