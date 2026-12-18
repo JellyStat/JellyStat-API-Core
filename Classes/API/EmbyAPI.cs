@@ -105,8 +105,28 @@ namespace Jellystat_API_Core.Classes.API
             _ = Global.WebSocketClientService.SendMessageAsync(clientId, JsonConvert.SerializeObject(message));
 
         };
-        public Action<string>? OnDisconnected { get; set; } = clientId => { Debug.WriteLine("[Websocket] Client disconnected: " + clientId); };
-        public Action<string, Exception>? OnError { get; set; } = (clientId, error) => { Debug.WriteLine($"[Websocket] Error on client {clientId}: {error}"); };
+        // While the socket is down no session updates arrive, so the last list would keep every play running and its
+        // duration growing until the connection is back. Dropping it ends those plays now; a play that is still going
+        // when the connection returns is picked up again and merged into the same record.
+        public Action<string>? OnDisconnected { get; set; } = clientId =>
+        {
+            Debug.WriteLine("[Websocket] Client disconnected: " + clientId);
+            ClearSessions(clientId);
+        };
+        public Action<string, Exception>? OnError { get; set; } = (clientId, error) =>
+        {
+            Debug.WriteLine($"[Websocket] Error on client {clientId}: {error}");
+            ClearSessions(clientId);
+        };
+
+        private static void ClearSessions(string clientId)
+        {
+            iAPI? instance = Global.APIInstanceManager.GetInstance(clientId);
+            if (instance != null)
+            {
+                instance.SessionItems = new List<BaseSessionItem>();
+            }
+        }
 
         public List<Data.Schema.ExcludedUsers> excludedUsers { get; set; }
         public List<Data.Schema.ExcludedLibraries> excludedLibraries { get; set; }
