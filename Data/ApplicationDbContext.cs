@@ -348,6 +348,11 @@ namespace Jellystat_API_Core.Data
                 .IncludeProperties(a => a.Duration)
                 .HasDatabaseName("idx_activity_item_lookup");
 
+            // Stats, history and the activity monitor filter plays by server and date
+            modelBuilder.Entity<Activity>()
+                .HasIndex(a => new { a.ServerId, a.DateCreated })
+                .HasDatabaseName("idx_activity_server_date");
+
             modelBuilder.Entity<Logs>(entity =>
             {
                 entity.HasKey(e => e.Id);
