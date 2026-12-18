@@ -632,9 +632,12 @@ namespace Jellystat_API_Core.Classes.Tasks
                             )
                             SELECT ancestor, descendant, depth FROM tree;", cancellationToken);
 
-                    // Update Activity table with Names from Items
+                    // Update Activity table with Names from Items. Only rows whose name changed: rewriting every
+                    // row on each sync bloats the table and holds the lock on ItemsPath for longer on big servers
                     int activityUpdatedCount = await context.Activity
-                        .Where(a => a.ServerId == serverId)
+                        .Where(a => a.ServerId == serverId
+                            && (context.Items.Any(i => i.Id == a.ItemId && i.Name != a.Name)
+                                || (a.SeriesId != null && context.Items.Any(i => i.Id == a.SeriesId && i.Name != a.SeriesName))))
                         .ExecuteUpdateAsync(setters => setters
                             .SetProperty(a => a.Name, a => context.Items
                                 .Where(i => i.Id == a.ItemId && a.ServerId == serverId)
