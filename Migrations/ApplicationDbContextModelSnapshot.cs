@@ -21,7 +21,7 @@ namespace Jellystat_API_Core.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
@@ -126,6 +126,9 @@ namespace Jellystat_API_Core.Migrations
                         .HasDatabaseName("idx_activity_item_lookup");
 
                     NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("ItemId"), new[] { "Duration" });
+
+                    b.HasIndex("ServerId", "DateCreated")
+                        .HasDatabaseName("idx_activity_server_date");
 
                     b.ToTable("Activity");
                 });
