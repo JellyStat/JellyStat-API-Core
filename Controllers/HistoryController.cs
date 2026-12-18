@@ -41,15 +41,20 @@ namespace Jellystat_API_Core.Controllers
             if (GroupResults)
             {
 
-                var latestIdsQuery = visibleActivity
-              .Where(a => a.ServerId == ServerId)
-              .GroupBy(a => new { a.UserId, a.ItemId })
-              .Select(g => g.OrderByDescending(x => x.DateCreated)
-                            .Select(x => x.Id)
-                            .FirstOrDefault());
+                // The latest play of each user and item: the date of the last play per group, joined back to the plays.
+                // Looking up the latest id per group with a correlated subquery made every page, and its count,
+                // scan the table once per group
+                var serverActivity = visibleActivity.Where(a => a.ServerId == ServerId);
+                var latestDates = serverActivity
+                    .GroupBy(a => new { a.UserId, a.ItemId })
+                    .Select(g => new { g.Key.UserId, g.Key.ItemId, DateCreated = g.Max(a => a.DateCreated) });
+                var latestActivity = serverActivity
+                    .Join(latestDates,
+                          a => new { a.UserId, a.ItemId, a.DateCreated },
+                          l => new { l.UserId, l.ItemId, l.DateCreated },
+                          (a, l) => a);
 
-                return visibleActivity
-                                .Where(a => latestIdsQuery.Contains(a.Id))
+                return latestActivity
                                 .LeftJoin(context.Items,
                                       activity => activity.ItemId,
                                       item => item.Id,
