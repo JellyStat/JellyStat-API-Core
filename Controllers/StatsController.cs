@@ -33,81 +33,32 @@ namespace Jellystat_API_Core.Controllers
         [DefaultGridifyPageSize(5)]
         public Paging<ItemsWithStats> GetItemStats([FromQuery] GridifyQuery query, string? ServerId, int days = 30)
         {
-            // Non-admins (remote Jellyfin logins) only see their own plays
-            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
-
-            if (!HttpContext.User.IsAdministrator() || ServerId == null)
-            {
-                ServerId = HttpContext.User.GetServerId();
-            }
-            DateTime cutoffDate = days == 0
-                    ? DateTime.MinValue
-                    : DateTime.UtcNow.AddDays(-days);
-            var _query = context.ItemsWithParentData.VisibleTo(HttpContext.User, context)
-                         .Where(i => i.ServerId == ServerId)
-                         .GroupJoin(context.ItemsPath,
-                             item => item.Id,
-                             path => path.AncestorId,
-                             (item, paths) => new { item, paths })
-                         .SelectMany(
-                             x => x.paths,
-                             (x, path) => new { x.item, path })
-                         .GroupJoin(visibleActivity.Where(a => a.DateCreated >= cutoffDate),
-                             x => x.path.DescendantId,
-                             activity => activity.ItemId,
-                             (x, activities) => new { x.item, activities })
-                         .GroupBy(
-                             x => x.item,
-                             (item, group) => new ItemsWithStats
-                             {
-                                 Id = item.Id,
-                                 ServerId = item.ServerId,
-                                 LibraryId = item.LibraryId,
-                                 ParentId = item.ParentId,
-                                 Parent = item.Parent,
-                                 Name = item.Name,
-                                 DateCreated = item.DateCreated,
-                                 MediaStreams = item.MediaStreams,
-                                 Duration = item.Duration,
-                                 Type = item.Type,
-                                 ImageTag = item.ImageTag,
-                                 ImageHash = item.ImageHash,
-                                 Genres = item.Genres,
-                                 Path = item.Path,
-                                 Size = item.Size,
-                                 Bitrate = item.Bitrate,
-                                 ParentIndex = item.ParentIndex,
-                                 Index = item.Index,
-                                 archived = item.archived,
-                                 Codec = item.Codec,
-                                 Resolution = item.Resolution,
-
-                                 Library = context.Libraries.FirstOrDefault(l => l.Id == item.LibraryId && l.ServerId == ServerId),
-                                 PlayCount = group
-                                     .SelectMany(g => g.activities)
-                                     .Count(),
-
-                                 PlayDuration = group
-                                     .SelectMany(g => g.activities)
-                                     .Sum(a => (long?)a.Duration) ?? 0,
-
-                                 LatestActivityDate = group
-                                     .SelectMany(g => g.activities)
-                                     .Max(a => (DateTime?)a.DateCreated),
-
-                                 LatestActivity = group
-                                     .SelectMany(g => g.activities)
-                                     .OrderByDescending(a => a.DateCreated)
-                                     .FirstOrDefault()
-                             });
-
-            return _query.Gridify(query);
+            return GetItemsWithStats(query, ServerId, days, countUsers: false);
         }
 
         [HttpGet("MostPopularItems", Name = "MostPopularItems")]
         [DefaultGridifyOrder(new[] { nameof(ItemsWithStats.PlayCount), nameof(ItemsWithStats.LatestActivityDate) }, new[] { true, true })]
         [DefaultGridifyPageSize(5)]
         public Paging<ItemsWithStats> GetMostPopularItems([FromQuery] GridifyQuery query, string? ServerId, int days = 30)
+        {
+            // Popularity is the number of different users who played the item
+            return GetItemsWithStats(query, ServerId, days, countUsers: true);
+        }
+
+        private sealed class ItemPlayStats
+        {
+            public string Id { get; set; } = string.Empty;
+            public int PlayCount { get; set; }
+            public long PlayDuration { get; set; }
+            public DateTime LatestActivityDate { get; set; }
+        }
+
+        /// <summary>
+        /// Items with the plays of the item and everything under it (a series counts its episodes) in the last days days.
+        /// The plays are aggregated per item id first and joined to the items afterwards: grouping on the whole item made
+        /// EF compare every column in correlated subqueries, which took seconds on large libraries.
+        /// </summary>
+        private Paging<ItemsWithStats> GetItemsWithStats(GridifyQuery query, string? ServerId, int days, bool countUsers)
         {
             // Non-admins (remote Jellyfin logins) only see their own plays
             var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
@@ -119,68 +70,89 @@ namespace Jellystat_API_Core.Controllers
             DateTime cutoffDate = days == 0
                     ? DateTime.MinValue
                     : DateTime.UtcNow.AddDays(-days);
-            var _query = context.ItemsWithParentData.VisibleTo(HttpContext.User, context)
-                        .Where(i => i.ServerId == ServerId)
-                        .GroupJoin(context.ItemsPath,
-                            item => item.Id,
-                            path => path.AncestorId,
-                            (item, paths) => new { item, paths })
-                        .SelectMany(
-                            x => x.paths,
-                            (x, path) => new { x.item, path })
-                        .GroupJoin(visibleActivity.Where(a => a.DateCreated >= cutoffDate),
-                            x => x.path.DescendantId,
-                            activity => activity.ItemId,
-                            (x, activities) => new { x.item, activities })
-                        .GroupBy(
-                            x => x.item,
-                            (item, group) => new ItemsWithStats
-                            {
-                                Id = item.Id,
-                                ServerId = item.ServerId,
-                                LibraryId = item.LibraryId,
-                                ParentId = item.ParentId,
-                                Parent = item.Parent,
-                                Name = item.Name,
-                                DateCreated = item.DateCreated,
-                                MediaStreams = item.MediaStreams,
-                                Duration = item.Duration,
-                                Type = item.Type,
-                                ImageTag = item.ImageTag,
-                                ImageHash = item.ImageHash,
-                                Genres = item.Genres,
-                                Path = item.Path,
-                                Size = item.Size,
-                                Bitrate = item.Bitrate,
-                                ParentIndex = item.ParentIndex,
-                                Index = item.Index,
-                                archived = item.archived,
-                                Codec = item.Codec,
-                                Resolution = item.Resolution,
 
-                                Library = context.Libraries.FirstOrDefault(l => l.Id == item.LibraryId && l.ServerId == ServerId),
+            // Each play counts for its item and every ancestor of it
+            var plays = visibleActivity
+                .Where(a => a.DateCreated >= cutoffDate && a.ServerId == ServerId)
+                .Join(context.ItemsPath,
+                      activity => activity.ItemId,
+                      path => path.DescendantId,
+                      (activity, path) => new { path.AncestorId, activity });
 
-                                PlayCount = group
-                                    .SelectMany(g => g.activities)
-                                    .Select(a => a.UserId)
-                                    .Distinct()
-                                    .Count(),
+            var groups = plays.GroupBy(x => x.AncestorId);
+            IQueryable<ItemPlayStats> stats = countUsers
+                ? groups.Select(g => new ItemPlayStats
+                {
+                    Id = g.Key,
+                    PlayCount = g.Select(x => x.activity.UserId).Distinct().Count(),
+                    PlayDuration = g.Sum(x => x.activity.Duration),
+                    LatestActivityDate = g.Max(x => x.activity.DateCreated)
+                })
+                : groups.Select(g => new ItemPlayStats
+                {
+                    Id = g.Key,
+                    PlayCount = g.Count(),
+                    PlayDuration = g.Sum(x => x.activity.Duration),
+                    LatestActivityDate = g.Max(x => x.activity.DateCreated)
+                });
 
-                                PlayDuration = group
-                                    .SelectMany(g => g.activities)
-                                    .Sum(a => (long?)a.Duration) ?? 0,
+            var items = context.ItemsWithParentData.VisibleTo(HttpContext.User, context)
+                .Where(i => i.ServerId == ServerId)
+                .LeftJoin(stats,
+                    item => item.Id,
+                    stat => stat.Id,
+                    (item, stat) => new ItemsWithStats
+                    {
+                        Id = item.Id,
+                        ServerId = item.ServerId,
+                        LibraryId = item.LibraryId,
+                        ParentId = item.ParentId,
+                        Parent = item.Parent,
+                        Name = item.Name,
+                        DateCreated = item.DateCreated,
+                        MediaStreams = item.MediaStreams,
+                        Duration = item.Duration,
+                        Type = item.Type,
+                        ImageTag = item.ImageTag,
+                        ImageHash = item.ImageHash,
+                        Genres = item.Genres,
+                        Path = item.Path,
+                        Size = item.Size,
+                        Bitrate = item.Bitrate,
+                        ParentIndex = item.ParentIndex,
+                        Index = item.Index,
+                        archived = item.archived,
+                        Codec = item.Codec,
+                        Resolution = item.Resolution,
 
-                                LatestActivityDate = group
-                                    .SelectMany(g => g.activities)
-                                    .Max(a => (DateTime?)a.DateCreated),
+                        Library = context.Libraries.FirstOrDefault(l => l.Id == item.LibraryId && l.ServerId == ServerId),
+                        // Items without plays in the period have no stats row: the casts read it as NULL
+                        PlayCount = (int?)stat!.PlayCount ?? 0,
+                        PlayDuration = (long?)stat.PlayDuration ?? 0,
+                        LatestActivityDate = (DateTime?)stat.LatestActivityDate
+                    });
 
-                                LatestActivity = group
-                                    .SelectMany(g => g.activities)
-                                    .OrderByDescending(a => a.DateCreated)
-                                    .FirstOrDefault()
-                            });
+            Paging<ItemsWithStats> page = items.Gridify(query);
+            List<ItemsWithStats> data = page.Data.ToList();
 
-            return _query.Gridify(query);
+            // The latest play, only for the items on this page
+            List<string> playedIds = data.Where(i => i.PlayCount > 0).Select(i => i.Id).ToList();
+            if (playedIds.Count > 0)
+            {
+                var latest = plays
+                    .Where(x => playedIds.Contains(x.AncestorId))
+                    .GroupBy(x => x.AncestorId)
+                    .Select(g => g.OrderByDescending(x => x.activity.DateCreated).First())
+                    .ToList()
+                    .ToDictionary(x => x.AncestorId, x => x.activity);
+
+                foreach (ItemsWithStats item in data)
+                {
+                    item.LatestActivity = latest.GetValueOrDefault(item.Id);
+                }
+            }
+
+            return new Paging<ItemsWithStats>(page.Count, data);
         }
 
         [HttpGet("LibraryStats", Name = "LibraryStats")]
@@ -392,6 +364,51 @@ namespace Jellystat_API_Core.Controllers
                 .Select(group => new TranscodesWithStats { Name = group.Key, PlayCount = group.Count() })
                 .AsQueryable()
                 .Gridify(query);
+        }
+
+        [HttpGet("TranscodeDeviceStats", Name = "TranscodeDeviceStats")]
+        [DefaultGridifyOrder(nameof(TranscodesWithStats.PlayCount), true)]
+        [DefaultGridifyPageSize(5)]
+        public async Task<Paging<TranscodesWithStats>> GetTranscodeDeviceStats([FromQuery] GridifyQuery query, string? ServerId, int days = 30, CancellationToken cancellationToken = default)
+        {
+            // Non-admins (remote Jellyfin logins) only see their own plays
+            var visibleActivity = context.Activity.VisibleTo(HttpContext.User, context);
+
+            if (!HttpContext.User.IsAdministrator() || ServerId == null)
+            {
+                ServerId = HttpContext.User.GetServerId();
+            }
+
+            DateTime cutoffDate = days == 0
+                    ? DateTime.MinValue
+                    : DateTime.UtcNow.AddDays(-days);
+
+            // DirectPlay is false as soon as one stream was transcoded, the same rule the activity list uses
+            var devices = await visibleActivity
+                .Where(activity => activity.DateCreated >= cutoffDate && activity.ServerId == ServerId && !activity.DirectPlay)
+                .GroupBy(activity => new { activity.Client, activity.Device })
+                .Select(group => new
+                {
+                    group.Key.Client,
+                    group.Key.Device,
+                    PlayCount = group.Count()
+                })
+                .ToListAsync(cancellationToken);
+
+            return devices
+                .Select(device => new TranscodesWithStats
+                {
+                    Name = DeviceLabel(device.Client, device.Device),
+                    PlayCount = device.PlayCount
+                })
+                .AsQueryable()
+                .Gridify(query);
+        }
+
+        private static string DeviceLabel(string? client, string? device)
+        {
+            var label = string.Join(" - ", new[] { client, device }.Where(part => !string.IsNullOrWhiteSpace(part)));
+            return label.Length > 0 ? label : "Unknown";
         }
 
         [HttpGet("StatTrends", Name = "StatTrends")]

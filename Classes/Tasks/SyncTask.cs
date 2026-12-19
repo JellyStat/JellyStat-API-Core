@@ -56,9 +56,9 @@ namespace Jellystat_API_Core.Classes.Tasks
                         await SyncUserLibraries(context, users, log, loggingService, cancellationToken);
                         List<ExcludedLibraries> excludedLibraries = await context.ExcludedLibraries.Where(l => l.ServerId == api.config.Id).ToListAsync(cancellationToken);
                         List<Libraries> syncedLibraries = libraries.Where(l => !excludedLibraries.Any(el => el.LibraryId == l.Id)).ToList();
-                        await SyncLibraryItems(context, syncedLibraries, log, loggingService, cancellationToken);
-                        StagingCounts counts = await UpdateFromStaging(context, log, loggingService, true, cancellationToken);
-                        await RecordLibrarySizes(context, syncedLibraries, log, loggingService, cancellationToken);
+                        List<string> failedLibraryIds = await SyncLibraryItems(context, syncedLibraries, log, loggingService, cancellationToken);
+                        StagingCounts counts = await UpdateFromStaging(context, log, loggingService, true, cancellationToken, failedLibraryIds);
+                        await RecordLibrarySizes(context, syncedLibraries.Where(l => !failedLibraryIds.Contains(l.Id)).ToList(), log, loggingService, cancellationToken);
                         await MigrateArchivedActivity(context, log, loggingService);
                         await loggingService.AddMessageAsync(log, $"Full sync completed for server {api.config.Name}");
                         await loggingService.SuccessAsync(log);
@@ -326,9 +326,11 @@ namespace Jellystat_API_Core.Classes.Tasks
             await loggingService.AddMessageAsync(log, $"Synced user library access for server {api.config.Name}");
         }
 
-        private async Task SyncLibraryItems(ApplicationDbContext context, List<Libraries> libraries, Logs log, ITaskLogging loggingService, CancellationToken cancellationToken, int limit = 0)
+        /// <returns>The libraries whose items couldn't be fetched; nothing of theirs is in staging</returns>
+        private async Task<List<string>> SyncLibraryItems(ApplicationDbContext context, List<Libraries> libraries, Logs log, ITaskLogging loggingService, CancellationToken cancellationToken, int limit = 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            List<string> failedLibraryIds = new List<string>();
 
             await loggingService.AddMessageAsync(log, $"Starting library items sync for server {api.config.Name}");
             await context.ItemsStaging.ExecuteDeleteAsync(cancellationToken);
@@ -395,12 +397,14 @@ namespace Jellystat_API_Core.Classes.Tasks
                     catch (Exception ex)
                     {
                         await transaction.RollbackAsync(cancellationToken);
+                        failedLibraryIds.Add(library.Id);
                         await loggingService.AddMessageAsync(log, $"Error during library items sync for library {library.Name}: {ex.GetBaseException().Message}");
                         Debug.WriteLine($"Error during library items sync for library {library.Name}: {ex}");
                     }
                 }
             }
 
+            return failedLibraryIds;
         }
         // Postgres rejects NUL in text and jsonb, and media servers pass NULs through from broken file tags;
         // one such item would otherwise roll back its whole library
@@ -508,7 +512,7 @@ namespace Jellystat_API_Core.Classes.Tasks
             await loggingService.AddMessageAsync(log, $"Recorded size snapshot for {recorded} libraries on server {api.config.Name}");
         }
 
-        private async Task<StagingCounts> UpdateFromStaging(ApplicationDbContext context, Logs log, ITaskLogging loggingService, bool performArchiveStep = true, CancellationToken cancellationToken = default)
+        private async Task<StagingCounts> UpdateFromStaging(ApplicationDbContext context, Logs log, ITaskLogging loggingService, bool performArchiveStep = true, CancellationToken cancellationToken = default, List<string>? failedLibraryIds = null)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -594,9 +598,12 @@ namespace Jellystat_API_Core.Classes.Tasks
                     int archivedCount = 0;
                     if (performArchiveStep)
                     {
-                        // Archive items not in staging
+                        // Archive items not in staging. A library whose fetch failed has nothing in staging, so its items
+                        // are left alone; archiving them would also move their plays to same-name items elsewhere
+                        List<string> skippedLibraryIds = failedLibraryIds ?? new List<string>();
                         archivedCount = await context.Items
                             .Where(i => i.ServerId == serverId &&
+                                        !skippedLibraryIds.Contains(i.LibraryId) &&
                                         !context.ItemsStaging.Any(s => s.Id == i.Id && s.ServerId == serverId))
                             .ExecuteUpdateAsync(setters => setters.SetProperty(i => i.archived, true), cancellationToken);
                     }
@@ -608,10 +615,11 @@ namespace Jellystat_API_Core.Classes.Tasks
                         .Where(s => s.ServerId == serverId)
                         .ExecuteDeleteAsync(cancellationToken);
 
-                    // Rebuild the ItemsPath table using a recursive CTE, which is much faster than doing it in memory
+                    // Rebuild the ItemsPath table using a recursive CTE, which is much faster than doing it in memory.
+                    // The new paths go to a temporary table and only the differences are written back: a TRUNCATE would
+                    // lock ItemsPath for every stats query until this transaction commits, and rewrite every row each sync
                     await context.Database.ExecuteSqlRawAsync(@"
-                            TRUNCATE ""ItemsPath"";
-                            INSERT INTO ""ItemsPath"" (""AncestorId"", ""DescendantId"", ""Depth"")
+                            CREATE TEMPORARY TABLE items_path_new ON COMMIT DROP AS
                             WITH RECURSIVE tree AS (
                                 -- 1. Base Case: Select from Items directly
                                 SELECT
@@ -630,11 +638,29 @@ namespace Jellystat_API_Core.Classes.Tasks
                                 FROM tree t
                                 JOIN ""Items"" i ON i.""ParentId"" = t.descendant
                             )
-                            SELECT ancestor, descendant, depth FROM tree;", cancellationToken);
+                            SELECT ancestor, descendant, depth FROM tree", cancellationToken);
+                    await context.Database.ExecuteSqlRawAsync(@"ANALYZE items_path_new", cancellationToken);
 
-                    // Update Activity table with Names from Items
+                    // Paths that are gone, or whose depth changed because an item moved
+                    await context.Database.ExecuteSqlRawAsync(@"
+                            DELETE FROM ""ItemsPath"" AS p
+                            WHERE NOT EXISTS (
+                                SELECT 1 FROM items_path_new AS n
+                                WHERE n.ancestor = p.""AncestorId"" AND n.descendant = p.""DescendantId"" AND n.depth = p.""Depth"")", cancellationToken);
+                    await context.Database.ExecuteSqlRawAsync(@"
+                            INSERT INTO ""ItemsPath"" (""AncestorId"", ""DescendantId"", ""Depth"")
+                            SELECT n.ancestor, n.descendant, n.depth
+                            FROM items_path_new AS n
+                            WHERE NOT EXISTS (
+                                SELECT 1 FROM ""ItemsPath"" AS p
+                                WHERE p.""AncestorId"" = n.ancestor AND p.""DescendantId"" = n.descendant)", cancellationToken);
+
+                    // Update Activity table with Names from Items. Only rows whose name changed: rewriting every
+                    // row on each sync bloats the table and holds the lock on ItemsPath for longer on big servers
                     int activityUpdatedCount = await context.Activity
-                        .Where(a => a.ServerId == serverId)
+                        .Where(a => a.ServerId == serverId
+                            && (context.Items.Any(i => i.Id == a.ItemId && i.Name != a.Name)
+                                || (a.SeriesId != null && context.Items.Any(i => i.Id == a.SeriesId && i.Name != a.SeriesName))))
                         .ExecuteUpdateAsync(setters => setters
                             .SetProperty(a => a.Name, a => context.Items
                                 .Where(i => i.Id == a.ItemId && a.ServerId == serverId)
